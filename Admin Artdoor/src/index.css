@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --artdoor-navy: #1E2C3E;
+  --artdoor-navy-dark: #162231;
+  --artdoor-coral: #E04428;
+  --artdoor-coral-hover: #C8381E;
+  --artdoor-blue: #0088CC;
+  --artdoor-yellow: #F7C631;
+  --artdoor-bg: #F4F6F9;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--artdoor-bg);
+  color: #1E293B;
+}
+
+.leaflet-container {
+  font-family: inherit;
+  z-index: 1;
+}

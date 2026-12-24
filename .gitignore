@@ -1,0 +1,25 @@
+# Dependências
+node_modules/
+
+# Builds e caches
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Variáveis de ambiente e segredos (NUNCA versionar)
+.env
+.env.local
+.env.*.local
+
+# Banco SQLite local e uploads de desenvolvimento
+Backend/data/*.db
+Backend/data/*.db-wal
+Backend/data/*.db-shm
+Backend/uploads/*
+!Backend/uploads/.gitkeep
+
+# Sistema operacional e editor
+.DS_Store
+Thumbs.db
+*.log

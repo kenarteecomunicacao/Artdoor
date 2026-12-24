@@ -1,0 +1,846 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  Palette,
+  Plus,
+  Lock,
+  Sparkles,
+  Users,
+  BookOpen,
+  Trash2,
+  Upload,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
+import { api, uploadArquivo } from '../api';
+import type { Artista, Cidade, Curador, Linguagem, Mostra, Obra } from '../types';
+import { ConfirmModal } from '../components/ConfirmModal';
+
+interface CuratorshipTabProps {
+  cidade: Cidade;
+  subInicial?: 'mostras' | 'artistas' | 'curadores' | 'linguagens';
+  onChanged?: () => void;
+}
+
+const OBRA_VAZIA = (idx: number): Obra => ({
+  titulo: '',
+  subtitulo: '',
+  descricao: '',
+  dominio_publico: false,
+  tipo_midia: 'imagem',
+  eh_bonus: idx === 4,
+  arquivo_url: '',
+});
+
+export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
+  cidade,
+  subInicial = 'mostras',
+  onChanged,
+}) => {
+  const [sub, setSub] = useState<'mostras' | 'artistas' | 'curadores' | 'linguagens'>(subInicial);
+  const [mostras, setMostras] = useState<Mostra[]>([]);
+  const [mostraDetalhe, setMostraDetalhe] = useState<Mostra | null>(null);
+  const [linguagens, setLinguagens] = useState<Linguagem[]>([]);
+  const [curadores, setCuradores] = useState<Curador[]>([]);
+  const [artistas, setArtistas] = useState<Artista[]>([]);
+  const [filtroLang, setFiltroLang] = useState('TODAS');
+
+  const [msg, setMsg] = useState('');
+  const [erro, setErro] = useState('');
+  const [deleteInfo, setDeleteInfo] = useState<{ tipo: string; id: number; nome: string } | null>(null);
+
+  // Form Nova Mostra
+  const [formMostra, setFormMostra] = useState({
+    titulo: '',
+    codigo: '',
+    numero: 2,
+    data_inicio: new Date().toISOString().slice(0, 10),
+    linguagem_1_id: '',
+    linguagem_2_id: '',
+    observacoes_linguagem: '',
+    curadores: [] as number[],
+    total_rodadas: 13,
+  });
+
+  // Form Novo Artista + 5 Obras (4 regulares + 1 Obra Bônus)
+  const [formArtista, setFormArtista] = useState({
+    nome_completo: '',
+    nome_artistico: '',
+    dominio_publico: false,
+    cidade_origem: cidade.nome,
+    linguagem_id: '',
+    minibio: '',
+    foto_url: '',
+    mostra_id: '',
+  });
+  const [obrasForm, setObrasForm] = useState<Obra[]>([0, 1, 2, 3, 4].map(OBRA_VAZIA));
+
+  // Form Curador e Linguagem
+  const [formCurador, setFormCurador] = useState({ nome: '', email: '', minibio: '', linguagens: '' });
+  const [formLang, setFormLang] = useState({ nome: '', sigla: '', especificacoes: '' });
+
+  const carregar = useCallback(async () => {
+    const [ms, ls, cs, arts] = await Promise.all([
+      api<Mostra[]>(`/api/cidades/${cidade.id}/mostras`),
+      api<Linguagem[]>('/api/linguagens'),
+      api<Curador[]>('/api/curadores'),
+      api<Artista[]>(`/api/artistas${filtroLang !== 'TODAS' ? `?linguagem_id=${filtroLang}` : ''}`),
+    ]);
+    setMostras(ms);
+    setLinguagens(ls);
+    setCuradores(cs);
+    setArtistas(arts);
+
+    const ativa = ms.find((m) => m.status === 'ativa') || ms[0];
+    if (ativa) {
+      const det = await api<Mostra>(`/api/mostras/${ativa.id}`);
+      setMostraDetalhe(det);
+      setFormArtista((prev) => ({ ...prev, mostra_id: prev.mostra_id || String(ativa.id) }));
+    }
+  }, [cidade.id, filtroLang]);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  async function criarMostra(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    setMsg('');
+    try {
+      await api(`/api/cidades/${cidade.id}/mostras`, {
+        method: 'POST',
+        body: JSON.stringify({
+          ...formMostra,
+          linguagem_1_id: Number(formMostra.linguagem_1_id),
+          linguagem_2_id: formMostra.linguagem_2_id ? Number(formMostra.linguagem_2_id) : null,
+        }),
+      });
+      setMsg(`Mostra criada com ${formMostra.total_rodadas} rodadas semanais geradas automaticamente!`);
+      setFormMostra({ ...formMostra, titulo: '', codigo: '' });
+      await carregar();
+      onChanged?.();
+    } catch (err: any) {
+      setErro(err.message);
+    }
+  }
+
+  async function criarArtista(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    setMsg('');
+
+    const bonusCount = obrasForm.filter((o) => o.eh_bonus).length;
+    if (obrasForm.length !== 5) {
+      setErro('É obrigatório informar exatamente 5 obras (4 regulares + 1 Obra Bônus).');
+      return;
+    }
+    if (bonusCount !== 1) {
+      setErro('Selecione exatamente 1 obra como "Obra Bônus".');
+      return;
+    }
+
+    try {
+      await api('/api/artistas', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...formArtista,
+          linguagem_id: Number(formArtista.linguagem_id),
+          mostra_id: formArtista.mostra_id ? Number(formArtista.mostra_id) : null,
+          obras: obrasForm,
+        }),
+      });
+      setMsg(`Artista "${formArtista.nome_artistico}" e suas 5 obras (4 regulares + 1 Bônus) salvos no B.O.A.!`);
+      setFormArtista({
+        nome_completo: '',
+        nome_artistico: '',
+        dominio_publico: false,
+        cidade_origem: cidade.nome,
+        linguagem_id: '',
+        minibio: '',
+        foto_url: '',
+        mostra_id: formArtista.mostra_id,
+      });
+      setObrasForm([0, 1, 2, 3, 4].map(OBRA_VAZIA));
+      await carregar();
+      onChanged?.();
+    } catch (err: any) {
+      setErro(err.message);
+    }
+  }
+
+  async function criarCurador(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    await api('/api/curadores', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...formCurador,
+        linguagens: formCurador.linguagens
+          .split(',')
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean),
+      }),
+    });
+    setFormCurador({ nome: '', email: '', minibio: '', linguagens: '' });
+    setMsg('Curador cadastrado!');
+    await carregar();
+  }
+
+  async function criarLinguagem(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    try {
+      await api('/api/linguagens', { method: 'POST', body: JSON.stringify(formLang) });
+      setFormLang({ nome: '', sigla: '', especificacoes: '' });
+      setMsg('Linguagem cadastrada!');
+      await carregar();
+    } catch (err: any) {
+      setErro(err.message);
+    }
+  }
+
+  async function confirmarDelete() {
+    if (!deleteInfo) return;
+    await api(`/api/${deleteInfo.tipo}/${deleteInfo.id}`, { method: 'DELETE' });
+    setDeleteInfo(null);
+    await carregar();
+    onChanged?.();
+  }
+
+  async function uploadObraArquivo(idx: number, file: File) {
+    const res = await uploadArquivo(file);
+    setObrasForm((prev) => prev.map((o, i) => (i === idx ? { ...o, arquivo_url: res.url } : o)));
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Sub-navegação */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-[#1E2C3E]">Mostras, Curadoria & B.O.A.</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Ciclo trimestral de 13 rodadas semanais • Até 2 linguagens por Mostra • 5 obras obrigatórias por artista (4 + 1 Bônus).
+          </p>
+        </div>
+        <div className="inline-flex bg-white border border-slate-200 rounded-xl p-1 gap-1 text-xs font-semibold">
+          {(
+            [
+              ['mostras', 'Mostras & Rodadas'],
+              ['artistas', 'Artistas & B.O.A.'],
+              ['curadores', 'Curadores'],
+              ['linguagens', 'Linguagens'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setSub(id)}
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                sub === id ? 'bg-[#1E2C3E] text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {msg && (
+        <div className="flex items-center gap-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
+          <CheckCircle2 className="w-4 h-4" /> {msg}
+        </div>
+      )}
+      {erro && (
+        <div className="flex items-center gap-2 text-xs font-medium text-[#E04428] bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+          <AlertCircle className="w-4 h-4" /> {erro}
+        </div>
+      )}
+
+      {/* ABA MOSTRAS */}
+      {sub === 'mostras' && (
+        <div className="grid lg:grid-cols-5 gap-5">
+          <div className="lg:col-span-3 space-y-5">
+            {mostraDetalhe && (
+              <div className="bg-white rounded-2xl border border-slate-200 border-l-4 border-l-[#E04428] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold uppercase text-[#E04428]">MOSTRA ATIVA</span>
+                    <h3 className="text-lg font-bold text-[#1E2C3E] flex items-center gap-2 mt-0.5">
+                      <span>{mostraDetalhe.codigo}</span>
+                      <span title="Código travado após ativação" className="text-slate-400">
+                        <Lock className="w-4 h-4" />
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-500">{mostraDetalhe.titulo}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="px-2.5 py-1 rounded-full bg-slate-100 font-semibold text-slate-700 inline-flex items-center gap-1">
+                      <Lock className="w-3 h-3" />
+                      {[mostraDetalhe.linguagem_1_sigla, mostraDetalhe.linguagem_2_sigla].filter(Boolean).join(' + ')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <div className="text-xs font-bold uppercase text-slate-500 mb-2">
+                    Rodadas Semanais (segunda a domingo — {mostraDetalhe.rodadas?.length || 0} rodadas)
+                  </div>
+                  <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-2">
+                    {(mostraDetalhe.rodadas || []).map((r) => (
+                      <div
+                        key={r.id}
+                        className={`rounded-xl border px-3 py-2 text-xs ${
+                          r.status === 'ativa'
+                            ? 'border-[#E04428] bg-red-50/50 text-[#1E2C3E]'
+                            : 'border-slate-200 bg-slate-50/60 text-slate-600'
+                        }`}
+                      >
+                        <div className="font-mono font-bold flex items-center justify-between">
+                          <span>{r.codigo}</span>
+                          {r.status === 'ativa' && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#E04428] text-white">ATIVA</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {r.data_inicio} → {r.data_fim}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-5">
+              <h3 className="font-bold text-sm text-[#1E2C3E] mb-3">Histórico de Mostras ({mostras.length})</h3>
+              <div className="divide-y divide-slate-100">
+                {mostras.map((m) => (
+                  <div key={m.id} className="py-3 flex items-center justify-between gap-3 text-sm">
+                    <div>
+                      <div className="font-semibold text-[#1E2C3E]">{m.codigo}</div>
+                      <div className="text-xs text-slate-500">
+                        {m.data_inicio} a {m.data_fim} • {m.total_rodadas} rodadas • {m.total_artistas} artistas
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                          m.status === 'ativa' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {m.status}
+                      </span>
+                      <button
+                        onClick={() => setDeleteInfo({ tipo: 'mostras', id: m.id, nome: m.codigo })}
+                        className="p-1 text-slate-400 hover:text-[#E04428] cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Nova Mostra */}
+          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 h-fit">
+            <h3 className="font-bold text-sm text-[#1E2C3E] flex items-center gap-2 mb-4">
+              <Plus className="w-4 h-4 text-[#E04428]" />
+              Nova Mostra / Curadoria
+            </h3>
+            <form onSubmit={criarMostra} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Título *</label>
+                <input
+                  required
+                  value={formMostra.titulo}
+                  onChange={(e) => setFormMostra({ ...formMostra, titulo: e.target.value })}
+                  placeholder="Ex.: Mostra Inverno Salvador"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Código *</label>
+                  <input
+                    required
+                    value={formMostra.codigo}
+                    onChange={(e) => setFormMostra({ ...formMostra, codigo: e.target.value.toUpperCase() })}
+                    placeholder="SSA 02 ABR26 - JUL26"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Rodadas (semanas)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={26}
+                    value={formMostra.total_rodadas}
+                    onChange={(e) => setFormMostra({ ...formMostra, total_rodadas: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Início (segunda-feira) *</label>
+                <input
+                  type="date"
+                  required
+                  value={formMostra.data_inicio}
+                  onChange={(e) => setFormMostra({ ...formMostra, data_inicio: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Linguagem 1 *</label>
+                  <select
+                    required
+                    value={formMostra.linguagem_1_id}
+                    onChange={(e) => setFormMostra({ ...formMostra, linguagem_1_id: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  >
+                    <option value="">Selecione...</option>
+                    {linguagens.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.nome} ({l.sigla})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Linguagem 2 (máx. 2)</label>
+                  <select
+                    value={formMostra.linguagem_2_id}
+                    onChange={(e) => setFormMostra({ ...formMostra, linguagem_2_id: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  >
+                    <option value="">Nenhuma</option>
+                    {linguagens.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.nome} ({l.sigla})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Curadores Responsáveis</label>
+                <div className="border border-slate-200 rounded-xl p-2.5 max-h-28 overflow-y-auto space-y-1.5">
+                  {curadores.map((c) => (
+                    <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={formMostra.curadores.includes(c.id)}
+                        onChange={(e) =>
+                          setFormMostra((prev) => ({
+                            ...prev,
+                            curadores: e.target.checked
+                              ? [...prev.curadores, c.id]
+                              : prev.curadores.filter((id) => id !== c.id),
+                          }))
+                        }
+                      />
+                      <span>{c.nome}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white text-sm font-semibold cursor-pointer"
+              >
+                CRIAR MOSTRA E GERAR RODADAS
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ABA ARTISTAS & B.O.A. (4 OBRAS REGULARES + 1 OBRA BÔNUS) */}
+      {sub === 'artistas' && (
+        <div className="grid lg:grid-cols-5 gap-5">
+          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-sm text-[#1E2C3E] flex items-center gap-2">
+                <Palette className="w-4 h-4 text-[#E04428]" />
+                Artistas no B.O.A. ({artistas.length})
+              </h3>
+              <select
+                value={filtroLang}
+                onChange={(e) => setFiltroLang(e.target.value)}
+                className="text-xs border border-slate-300 rounded-lg px-2 py-1"
+              >
+                <option value="TODAS">Todas linguagens</option>
+                {linguagens.map((l) => (
+                  <option key={l.id} value={l.id}>{l.sigla}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+              {artistas.map((a) => (
+                <div key={a.id} className="rounded-xl border border-slate-200 p-3.5 bg-slate-50/50">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-sm text-[#1E2C3E]">{a.nome_artistico}</div>
+                      <div className="text-xs text-slate-500">{a.nome_completo}</div>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088CC] text-[11px] font-semibold">
+                          {a.linguagem_sigla}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-slate-200/70 text-slate-700 text-[11px]">
+                          {a.dominio_publico ? 'Domínio Público' : 'Contemporâneo'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setDeleteInfo({ tipo: 'artistas', id: a.id, nome: a.nome_artistico })}
+                      className="p-1 text-slate-400 hover:text-[#E04428] cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <ul className="mt-2.5 pt-2 border-t border-slate-200/70 space-y-1 text-xs">
+                    {a.obras.map((o, idx) => (
+                      <li key={o.id || idx} className="flex items-center justify-between gap-2 text-slate-600">
+                        <span className="truncate">
+                          {idx + 1}. {o.titulo}
+                        </span>
+                        {Boolean(o.eh_bonus) && (
+                          <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                            <Sparkles className="w-2.5 h-2.5" /> BÔNUS
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Cadastro de Artista + 5 obras obrigatórias */}
+          <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-5">
+            <h3 className="font-bold text-sm text-[#1E2C3E] mb-1">Adicionar Artista + 5 Obras (B.O.A.)</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Validação automática: exige exatamente 5 obras (4 regulares + 1 Obra Bônus selecionada).
+            </p>
+
+            <form onSubmit={criarArtista} className="space-y-4">
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Nome Completo *</label>
+                  <input
+                    required
+                    value={formArtista.nome_completo}
+                    onChange={(e) => setFormArtista({ ...formArtista, nome_completo: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Nome Artístico (exibido no App) *</label>
+                  <input
+                    required
+                    value={formArtista.nome_artistico}
+                    onChange={(e) => setFormArtista({ ...formArtista, nome_artistico: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Linguagem *</label>
+                  <select
+                    required
+                    value={formArtista.linguagem_id}
+                    onChange={(e) => setFormArtista({ ...formArtista, linguagem_id: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  >
+                    <option value="">Selecione...</option>
+                    {linguagens.map((l) => (
+                      <option key={l.id} value={l.id}>{l.nome} ({l.sigla})</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Vincular à Mostra</label>
+                  <select
+                    value={formArtista.mostra_id}
+                    onChange={(e) => setFormArtista({ ...formArtista, mostra_id: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  >
+                    <option value="">Apenas no B.O.A.</option>
+                    {mostras.map((m) => (
+                      <option key={m.id} value={m.id}>{m.codigo}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formArtista.dominio_publico}
+                    onChange={(e) => setFormArtista({ ...formArtista, dominio_publico: e.target.checked })}
+                  />
+                  Obras em Domínio Público
+                </label>
+                <label className="inline-flex items-center gap-1.5 text-xs text-[#0088CC] font-semibold cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{formArtista.foto_url ? 'Foto enviada ✓' : 'Enviar Foto do Artista'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const res = await uploadArquivo(f);
+                      setFormArtista((prev) => ({ ...prev, foto_url: res.url }));
+                    }}
+                  />
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Minibio (Página do Artista)</label>
+                <textarea
+                  rows={2}
+                  value={formArtista.minibio}
+                  onChange={(e) => setFormArtista({ ...formArtista, minibio: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              {/* 5 obras obrigatórias */}
+              <div className="border-t border-slate-200 pt-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase text-[#1E2C3E]">
+                    As 5 Obras Obrigatórias (4 regulares + 1 Obra Bônus)
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    Bônus marcada: <strong>{obrasForm.filter((o) => o.eh_bonus).length}/1</strong>
+                  </span>
+                </div>
+
+                {obrasForm.map((obra, idx) => (
+                  <div
+                    key={idx}
+                    className={`rounded-xl border p-3 grid sm:grid-cols-12 gap-2 items-center ${
+                      obra.eh_bonus ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-slate-50/40'
+                    }`}
+                  >
+                    <div className="sm:col-span-5">
+                      <input
+                        required
+                        value={obra.titulo}
+                        onChange={(e) =>
+                          setObrasForm((prev) =>
+                            prev.map((o, i) => (i === idx ? { ...o, titulo: e.target.value } : o))
+                          )
+                        }
+                        placeholder={`Título da Obra ${idx + 1} *`}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <select
+                        value={obra.tipo_midia}
+                        onChange={(e) =>
+                          setObrasForm((prev) =>
+                            prev.map((o, i) => (i === idx ? { ...o, tipo_midia: e.target.value as Obra['tipo_midia'] } : o))
+                          )
+                        }
+                        className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                      >
+                        <option value="imagem">Imagem / Foto</option>
+                        <option value="imagem_com_audio">Imagem + Áudio</option>
+                        <option value="audio">Áudio / Música</option>
+                        <option value="video">Vídeo (Dança/Teatro)</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0088CC] cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>{obra.arquivo_url ? 'Enviado ✓' : 'Arquivo'}</span>
+                        <input
+                          type="file"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) uploadObraArquivo(idx, f);
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <div className="sm:col-span-2 flex justify-end">
+                      <label className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="obra_bonus"
+                          checked={Boolean(obra.eh_bonus)}
+                          onChange={() =>
+                            setObrasForm((prev) => prev.map((o, i) => ({ ...o, eh_bonus: i === idx })))
+                          }
+                        />
+                        Bônus
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white text-sm font-semibold cursor-pointer"
+                >
+                  SALVAR ARTISTA E 5 OBRAS
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ABA CURADORES */}
+      {sub === 'curadores' && (
+        <div className="grid md:grid-cols-2 gap-5">
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <h3 className="font-bold text-sm text-[#1E2C3E] flex items-center gap-2 mb-3">
+              <Users className="w-4 h-4 text-[#0088CC]" /> Curadores Cadastrados ({curadores.length})
+            </h3>
+            <div className="divide-y divide-slate-100">
+              {curadores.map((c) => (
+                <div key={c.id} className="py-3 flex justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-sm text-[#1E2C3E]">{c.nome}</div>
+                    <div className="text-xs text-slate-500">{c.email} • {(c.linguagens || []).join(', ')}</div>
+                    {c.minibio && <p className="text-xs text-slate-600 mt-1">{c.minibio}</p>}
+                  </div>
+                  <button
+                    onClick={() => setDeleteInfo({ tipo: 'curadores', id: c.id, nome: c.nome })}
+                    className="p-1 text-slate-400 hover:text-[#E04428] h-fit cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 h-fit">
+            <h3 className="font-bold text-sm text-[#1E2C3E] mb-3">Novo Curador</h3>
+            <form onSubmit={criarCurador} className="space-y-3">
+              <input
+                required
+                placeholder="Nome completo *"
+                value={formCurador.nome}
+                onChange={(e) => setFormCurador({ ...formCurador, nome: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <input
+                type="email"
+                placeholder="E-mail"
+                value={formCurador.email}
+                onChange={(e) => setFormCurador({ ...formCurador, email: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <input
+                placeholder="Siglas das linguagens (ex.: LIT, ART)"
+                value={formCurador.linguagens}
+                onChange={(e) => setFormCurador({ ...formCurador, linguagens: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <textarea
+                rows={3}
+                placeholder="Minibio do curador"
+                value={formCurador.minibio}
+                onChange={(e) => setFormCurador({ ...formCurador, minibio: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white text-sm font-semibold cursor-pointer"
+              >
+                SALVAR CURADOR
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ABA LINGUAGENS */}
+      {sub === 'linguagens' && (
+        <div className="grid md:grid-cols-2 gap-5">
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <h3 className="font-bold text-sm text-[#1E2C3E] flex items-center gap-2 mb-3">
+              <BookOpen className="w-4 h-4 text-[#0088CC]" /> Linguagens Artísticas ({linguagens.length})
+            </h3>
+            <div className="divide-y divide-slate-100">
+              {linguagens.map((l) => (
+                <div key={l.id} className="py-2.5 flex justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-sm text-[#1E2C3E]">
+                      {l.nome} <span className="font-mono text-xs text-[#0088CC]">({l.sigla})</span>
+                    </div>
+                    <div className="text-xs text-slate-500">{l.especificacoes}</div>
+                  </div>
+                  <button
+                    onClick={() => setDeleteInfo({ tipo: 'linguagens', id: l.id, nome: l.nome })}
+                    className="p-1 text-slate-400 hover:text-[#E04428] h-fit cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 h-fit">
+            <h3 className="font-bold text-sm text-[#1E2C3E] mb-3">Nova Linguagem</h3>
+            <form onSubmit={criarLinguagem} className="space-y-3">
+              <input
+                required
+                placeholder="Nome da Linguagem *"
+                value={formLang.nome}
+                onChange={(e) => setFormLang({ ...formLang, nome: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <input
+                required
+                maxLength={6}
+                placeholder="Código / Sigla (ex.: HQ, CIR) *"
+                value={formLang.sigla}
+                onChange={(e) => setFormLang({ ...formLang, sigla: e.target.value.toUpperCase() })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase"
+              />
+              <textarea
+                rows={3}
+                placeholder="Especificações da linguagem"
+                value={formLang.especificacoes}
+                onChange={(e) => setFormLang({ ...formLang, especificacoes: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white text-sm font-semibold cursor-pointer"
+              >
+                SALVAR LINGUAGEM
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        open={Boolean(deleteInfo)}
+        titulo="Confirmar Exclusão"
+        mensagem={`Tem certeza que deseja excluir "${deleteInfo?.nome}"? Esta ação não pode ser desfeita.`}
+        onConfirm={confirmarDelete}
+        onCancel={() => setDeleteInfo(null)}
+      />
+    </div>
+  );
+};
