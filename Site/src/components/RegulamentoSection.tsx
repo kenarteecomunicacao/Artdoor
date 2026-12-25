@@ -89,10 +89,17 @@ export const RegulamentoSection: React.FC = () => {
             registrada de forma imutável e visível na tela <strong>Meu Extrato</strong> do aplicativo.
           </li>
           <li>
-            <strong>Prêmios Semanais (Troca Voluntária):</strong> Ao final de cada rodada, o líder pode aceitar o produto
-            cultural disponível trocando <strong>70% da pontuação acumulada</strong> (percentual editável por prêmio/rodada,
-            permanecendo com 30%) ou recusar dentro do prazo para preservar 100% dos pontos visando o prêmio da Mostra
-            (passando a oferta ao colocado seguinte).
+            <strong>Prêmios Semanais (Divulgação até Quinta-feira e Troca Voluntária):</strong> Os produtos culturais da
+            rodada vigente são divulgados <strong>até quinta-feira</strong> (podendo ser anunciados antes, a critério da
+            KEN). Ao final da rodada, o líder pode aceitar o produto cultural disponível trocando{' '}
+            <strong>70% da pontuação acumulada</strong> (percentual editável por prêmio/rodada, permanecendo com 30%) ou
+            recusar dentro do prazo para preservar 100% dos pontos visando a Mostra (passando a oferta ao colocado seguinte).
+          </li>
+          <li>
+            <strong>Prêmio Surpresa da Mostra (13ª Rodada — Cumulativo):</strong> O prêmio principal da Mostra permanece em
+            sigilo durante a disputa e é revelado apenas na <strong>derradeira (13ª) rodada</strong>, sendo concedido de
+            forma <strong>cumulativa</strong> ao prêmio da rodada final — compondo o elemento estratégico de risco e
+            escolha do jogo.
           </li>
           <li>
             <strong>Virada de Mostra:</strong> Ao final das 13 rodadas, a pontuação do ranking é <strong>zerada</strong>{' '}

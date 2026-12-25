@@ -149,10 +149,10 @@
 ## 7. Ranking, Pontuação Auditável, Prêmios e Resgate
 - **Extrato / *Ledger* de Pontuação:** Todo crédito, débito de resgate ou rejeição antifraude gera lançamento imutável para auditoria no Admin e consulta na tela **"Meu Extrato"** do App.
 - **Prêmios Semanais (por Rodada) × Prêmios da Mostra (Trimestral):**
-  - **Prêmio Semanal (Rodada — Troca Voluntária):** Ao fechar a rodada, o 1º colocado recebe a oferta com prazo configurável (padrão **24h**):
+  - **Prêmio Semanal (Rodada — Troca Voluntária):** Divulgado **até quinta-feira** da rodada vigente (podendo ser anunciado antes — segunda, terça ou quarta). Ao fechar a rodada, o 1º colocado recebe a oferta com prazo configurável (padrão **24h**):
     - **Se aceitar:** resgata o prêmio e **troca 70% da sua pontuação acumulada** (percentual padrão configurável no Admin ArtDoor, com opção de ajuste individual por prêmio).
     - **Se recusar ou expirar o prazo:** mantém 100% da pontuação mirando a Mostra, e a oferta passa automaticamente para o próximo colocado da fila (2º, 3º...).
-  - **Prêmio da Mostra:** Ao final das 13 rodadas, os primeiros colocados no ranking da Mostra resgatam os prêmios principais.
+  - **Prêmio Surpresa da Mostra (13ª Rodada — Cumulativo):** Mantido em sigilo durante a Mostra e revelado apenas na **derradeira (13ª) rodada**, sendo concedido de forma **cumulativa** ao prêmio da rodada final (elemento estratégico de risco/suspense do jogo).
   - **Virada de Mostra:** Ao encerrar as 13 rodadas, a **pontuação do ranking zera** para iniciar a próxima Mostra em pé de igualdade; os **álbuns coletados e o histórico/conquistas do jogador permanecem salvos** permanentemente.
   - **Evolução Futura:** Preparado na arquitetura para evoluir para catálogo **Híbrido**.
 - **App Mobile:** Exibe pontuação do 1º colocado, pontuação do usuário, extrato e resgate de prêmios.
@@ -169,7 +169,7 @@
 ## 9. Checklist para Fase Final — Jurídico e Contratos *(Lembrete)*
 - [ ] **Contratos com Artistas / Curadoria:** Declaração de autoria / licença 100% livre de direitos (evitando *Content ID* e ECAD), distinguindo obras **Contemporâneas** de obras em **Domínio Público**.
 - [ ] **Autorização de Compartilhamento:** Cessão expressa para exibição no app, geração do vídeo dupla face e compartilhamento pelos jogadores.
-- [ ] **Regulamento de Premiação (Brasil):** Validação jurídica da premiação semanal (com troca de 70% dos pontos) e por Mostra frente à SPA/Ministério da Fazenda (Lei nº 5.768/71).
+- [ ] **Regulamento de Premiação (Brasil):** Validação jurídica da premiação semanal (divulgação até quinta-feira + troca voluntária de 70% dos pontos) e do **Prêmio Surpresa da Mostra** (revelado apenas na 13ª rodada, cumulativo) frente ao CDC e à SPA/Ministério da Fazenda (Lei nº 5.768/71).
 - [ ] **Termos para Anunciantes e Parceiros:** Moderação de criativos, vencimento de Bolepix, NFS-e e permuta de pontos para parceiros de prêmios.
 - [ ] **LGPD:** Consentimento de geolocalização sem histórico contínuo de trajeto; relatórios agregados/anonimizados; divulgação de ganhadores sem CPF.
 
