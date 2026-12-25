@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { Pool, type PoolClient } from 'pg';
+import bcrypt from 'bcryptjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db as sqliteDb, initDatabase as initSqlite } from './db.js';
@@ -28,9 +29,24 @@ function toPgSql(sql: string): string {
 export async function initAppDatabase(): Promise<void> {
   if (isPostgres && pool) {
     const schemaPath = path.resolve(process.cwd(), 'supabase', 'schema.sql');
-    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-    await pool.query(schemaSql);
-    console.log('Conectado ao Supabase (PostgreSQL + PostGIS) com sucesso!');
+    const mobileSchemaPath = path.resolve(process.cwd(), 'supabase', 'schema_mobile.sql');
+    await pool.query(fs.readFileSync(schemaPath, 'utf8'));
+    if (fs.existsSync(mobileSchemaPath)) {
+      await pool.query(fs.readFileSync(mobileSchemaPath, 'utf8'));
+    }
+    // Garante jogador de demonstração no Supabase para teste imediato do App Mobile
+    const existeJog = await pool.query("SELECT id FROM jogadores WHERE lower(email) = 'jogador@artdoor.com.br'");
+    if (existeJog.rowCount === 0) {
+      const cidadeRes = await pool.query('SELECT id FROM cidades ORDER BY id ASC LIMIT 1');
+      const cidadeId = cidadeRes.rows[0]?.id ?? null;
+      const hash = bcrypt.hashSync('artdoor2026', 10);
+      await pool.query(
+        `INSERT INTO jogadores (nome, email, senha_hash, cidade_id, faixa_etaria, bairro)
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (email) DO NOTHING`,
+        ['Camila Souza', 'jogador@artdoor.com.br', hash, cidadeId, '25-34', 'Barra']
+      );
+    }
+    console.log('Conectado ao Supabase (PostgreSQL + PostGIS + tabelas Mobile) com sucesso!');
   } else {
     initSqlite();
     console.log('Rodando em modo local (SQLite). Defina DATABASE_URL no .env para usar o Supabase.');

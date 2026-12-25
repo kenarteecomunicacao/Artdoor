@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "Artdoor",
+    "slug": "artdoor",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/logo-color.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/logotipo-slogan-color.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "br.com.ken.artdoor",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "O Artdoor usa sua localização para encontrar obras de arte geolocalizadas perto de você.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Permita localização em segundo plano para receber notificações quando passar por um Ponto de Arte na cidade."
+      }
+    },
+    "android": {
+      "package": "br.com.ken.artdoor",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/logo-color.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/logo-color.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "O Artdoor avisa quando você passar por um Ponto de Arte na cidade."
+        }
+      ],
+      "expo-asset",
+      "expo-font"
+    ]
+  }
+}

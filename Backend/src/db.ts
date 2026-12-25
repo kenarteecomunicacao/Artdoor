@@ -268,6 +268,75 @@ export function initDatabase() {
       status TEXT NOT NULL DEFAULT 'Simulado (local)',
       criado_em TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS jogadores (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nome TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      senha_hash TEXT NOT NULL,
+      cidade_id INTEGER REFERENCES cidades(id) ON DELETE SET NULL,
+      faixa_etaria TEXT DEFAULT '',
+      genero TEXT DEFAULT '',
+      bairro TEXT DEFAULT '',
+      interesses_json TEXT NOT NULL DEFAULT '[]',
+      apenas_colecionador INTEGER NOT NULL DEFAULT 0,
+      ativo INTEGER NOT NULL DEFAULT 1,
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS coletas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      jogador_id INTEGER NOT NULL REFERENCES jogadores(id) ON DELETE CASCADE,
+      mostra_id INTEGER NOT NULL REFERENCES mostras(id) ON DELETE CASCADE,
+      rodada_id INTEGER REFERENCES rodadas(id) ON DELETE SET NULL,
+      ponto_id INTEGER REFERENCES pontos(id) ON DELETE SET NULL,
+      artista_id INTEGER NOT NULL REFERENCES artistas(id) ON DELETE CASCADE,
+      obra_id INTEGER NOT NULL REFERENCES obras(id) ON DELETE CASCADE,
+      anuncio_titulo TEXT NOT NULL DEFAULT 'ArtDoor — Mídia com responsabilidade cultural',
+      anuncio_tipo TEXT NOT NULL DEFAULT 'institucional_artdoor',
+      anuncio_cta TEXT NOT NULL DEFAULT 'https://www.artdoor.com.br',
+      anuncio_imagem_url TEXT DEFAULT '',
+      eh_bonus INTEGER NOT NULL DEFAULT 0,
+      coletado_em TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(jogador_id, mostra_id, obra_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS links_rastreaveis (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      codigo TEXT NOT NULL UNIQUE,
+      jogador_id INTEGER NOT NULL REFERENCES jogadores(id) ON DELETE CASCADE,
+      mostra_id INTEGER NOT NULL REFERENCES mostras(id) ON DELETE CASCADE,
+      coleta_id INTEGER NOT NULL REFERENCES coletas(id) ON DELETE CASCADE,
+      obra_id INTEGER NOT NULL REFERENCES obras(id) ON DELETE CASCADE,
+      ponto_id INTEGER REFERENCES pontos(id) ON DELETE SET NULL,
+      anuncio_titulo TEXT DEFAULT '',
+      canal TEXT NOT NULL DEFAULT 'whatsapp',
+      total_cliques_validos INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS cliques_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      link_id INTEGER NOT NULL REFERENCES links_rastreaveis(id) ON DELETE CASCADE,
+      visitante_hash TEXT NOT NULL,
+      eh_proprio_jogador INTEGER NOT NULL DEFAULT 0,
+      valido INTEGER NOT NULL DEFAULT 1,
+      pontos_gerados INTEGER NOT NULL DEFAULT 0,
+      motivo TEXT DEFAULT '',
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS resgates_premios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      jogador_id INTEGER NOT NULL REFERENCES jogadores(id) ON DELETE CASCADE,
+      mostra_id INTEGER NOT NULL REFERENCES mostras(id) ON DELETE CASCADE,
+      premio_id INTEGER NOT NULL REFERENCES premios(id) ON DELETE CASCADE,
+      codigo_voucher TEXT NOT NULL UNIQUE,
+      pontos_trocados INTEGER NOT NULL DEFAULT 0,
+      percentual_aplicado INTEGER NOT NULL DEFAULT 70,
+      status TEXT NOT NULL DEFAULT 'RESGATADO',
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Migração segura para bancos locais já criados antes da coluna distribuicao_grupos_em

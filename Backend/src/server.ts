@@ -9,6 +9,7 @@ import path from 'node:path';
 import { database, initAppDatabase, isPostgres, withTransaction } from './database.js';
 import { parseGeoFile } from './parsers/geoParser.js';
 import { exigirAuth, gerarToken, type AuthRequest } from './middleware/auth.js';
+import { mobileRouter } from './routes/mobile.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3333);
@@ -22,6 +23,7 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '15mb' }));
 app.use('/uploads', express.static(uploadsDir));
+app.use('/api/mobile', mobileRouter);
 
 const uploadMemoria = multer({
   storage: multer.memoryStorage(),

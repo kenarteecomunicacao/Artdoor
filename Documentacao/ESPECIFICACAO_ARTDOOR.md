@@ -185,6 +185,6 @@
 
 ### Status das Fases
 - [x] **Fase 1 — `Backend` + `Admin ArtDoor`** (implementado, **conectado ao Supabase PostgreSQL + PostGIS** em `ztuwacuzktuskiikgibx.supabase.co` com os **2.291 pontos reais de Salvador**, 32 grupos equilibrados com data de distribuição, Mostras/13 rodadas, B.O.A. 4+1 Bônus, Programação automática com trava em Mostra ativa, Parceiros/Prêmios, Anúncios Reserva, Pontuação 2×, Auditoria *Ledger* e backup automático no GitHub `kenarteecomunicacao/Artdoor`).
-- [ ] **Fase 2 — `App Mobile` (Android e iOS)**
+- [x] **Fase 2 — `App Mobile` (Android e iOS — React Native + Expo)** (implementado e validado conectado ao Supabase PostGIS: Login/Cadastro, Radar com GPS real + simulador de Salvador, coleta com cooldown e desbloqueio automático da 5ª Obra Bônus, Álbum com Carta Dupla Face 3D girando no eixo vertical, Página do Artista, Compartilhamento com link rastreável e bônus 2× no 1º clique válido, Ranking com troca voluntária -70%, Quiz Cultural, *Meu Extrato* auditável e Modo "Apenas Colecionador").
 - [ ] **Fase 3 — `Site Público` (`https://www.artdoor.com.br`)**
 - [ ] **Fase 4 — `Admin Anunciantes` + `Admin Parceiros`**
