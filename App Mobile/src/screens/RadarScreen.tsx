@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { apiMobile } from '../api';
 import { CORES } from '../theme';
 import { FlipCard3D } from '../components/FlipCard3D';
+import { RadarMap } from '../components/RadarMap';
 
 const LOCAIS_SALVADOR = [
   { nome: 'Farol da Barra', lat: -13.0103, lng: -38.5329 },
@@ -159,6 +160,11 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
             <Text style={styles.alertText}>{feedback}</Text>
           </View>
         ) : null}
+
+        {/* Mapa Interativo com posição do jogador e círculos de raio */}
+        {dados?.pontos && (
+          <RadarMap userLat={coords.lat} userLng={coords.lng} pontos={dados.pontos} />
+        )}
 
         {/* Lista dos 20 pontos reais mais próximos do Supabase PostGIS */}
         <Text style={styles.sectionTitle}>
