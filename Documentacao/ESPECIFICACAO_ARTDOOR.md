@@ -184,7 +184,7 @@
 - **Pagamentos & E-mail:** Asaas (Bolepix + NFS-e) + Resend (e-mail transacional).
 
 ### Status das Fases
-- [x] **Fase 1 — `Backend` + `Admin ArtDoor`** (implementado localmente com os 2.291 pontos reais de Salvador do `.kml`, 32 grupos equilibrados, Mostras/13 rodadas, B.O.A. 4+1 Bônus, Programação automática, Parceiros/Prêmios, Anúncios Reserva, Pontuação 2× e Auditoria *Ledger*).
+- [x] **Fase 1 — `Backend` + `Admin ArtDoor`** (implementado, **conectado ao Supabase PostgreSQL + PostGIS** em `ztuwacuzktuskiikgibx.supabase.co` com os **2.291 pontos reais de Salvador**, 32 grupos equilibrados com data de distribuição, Mostras/13 rodadas, B.O.A. 4+1 Bônus, Programação automática com trava em Mostra ativa, Parceiros/Prêmios, Anúncios Reserva, Pontuação 2×, Auditoria *Ledger* e backup automático no GitHub `kenarteecomunicacao/Artdoor`).
 - [ ] **Fase 2 — `App Mobile` (Android e iOS)**
 - [ ] **Fase 3 — `Site Público` (`https://www.artdoor.com.br`)**
 - [ ] **Fase 4 — `Admin Anunciantes` + `Admin Parceiros`**
