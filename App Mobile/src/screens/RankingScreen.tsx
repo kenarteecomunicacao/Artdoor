@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -22,6 +23,8 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
+  const [voucherModal, setVoucherModal] = useState<any>(null);
+  const [resgatandoId, setResgatandoId] = useState<number | null>(null);
   const [quizRespondido, setQuizRespondido] = useState(false);
 
   const carregar = useCallback(async () => {
@@ -41,11 +44,13 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
   async function resgatarPremio(premio: any) {
     setMsg('');
     setErro('');
+    setResgatandoId(premio.id);
     try {
       const res = await apiMobile('/api/mobile/resgatar-premio', {
         method: 'POST',
         body: JSON.stringify({ premio_id: premio.id }),
       });
+      setVoucherModal({ ...res, premio_nome: premio.nome, parceiro_nome: premio.parceiro_nome });
       setMsg(
         `Voucher ${res.codigo_voucher} gerado! Você trocou ${res.pontos_trocados} pts (${res.percentual_aplicado}%) e continua com ${res.saldo_restante} pts na Mostra.`
       );
@@ -53,6 +58,8 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
       await carregar();
     } catch (e: any) {
       setErro(e.message);
+    } finally {
+      setResgatandoId(null);
     }
   }
 
@@ -149,8 +156,23 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
               <Text style={styles.trocaInfo}>
                 Troca voluntária: -{pr.percentual_troca}% pts (mantém {100 - pr.percentual_troca}%)
               </Text>
-              <TouchableOpacity style={styles.resgatarBtn} onPress={() => resgatarPremio(pr)}>
-                <Text style={styles.resgatarBtnText}>Aceitar e Resgatar</Text>
+              <TouchableOpacity
+                disabled={Boolean(dados?.apenas_colecionador) || resgatandoId === pr.id}
+                style={[
+                  styles.resgatarBtn,
+                  Boolean(dados?.apenas_colecionador) && styles.resgatarBtnDisabled,
+                ]}
+                onPress={() => resgatarPremio(pr)}
+              >
+                {resgatandoId === pr.id ? (
+                  <ActivityIndicator color="#FFF" size="small" />
+                ) : (
+                  <Text style={styles.resgatarBtnText}>
+                    {dados?.apenas_colecionador
+                      ? 'Indisponível (Modo Colecionador)'
+                      : 'Aceitar e Resgatar'}
+                  </Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -196,6 +218,28 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
           </View>
         )}
       </View>
+
+      {/* Modal de confirmação imediata com o código do Voucher */}
+      <Modal visible={Boolean(voucherModal)} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Ionicons name="checkmark-circle" size={44} color={CORES.success} />
+            <Text style={styles.modalTitle}>Prêmio Resgatado!</Text>
+            <Text style={styles.modalSub}>{voucherModal?.premio_nome}</Text>
+            <View style={styles.voucherHero}>
+              <Text style={styles.voucherHeroLabel}>APRESENTE ESTE CÓDIGO NA BILHETERIA</Text>
+              <Text style={styles.voucherHeroCode}>{voucherModal?.codigo_voucher}</Text>
+            </View>
+            <Text style={styles.modalInfo}>
+              Você trocou {voucherModal?.pontos_trocados} pts ({voucherModal?.percentual_aplicado}%) e permanece com{' '}
+              <Text style={{ fontWeight: '800', color: CORES.navy }}>{voucherModal?.saldo_restante} pts</Text> na Mostra.
+            </Text>
+            <TouchableOpacity style={styles.modalBtn} onPress={() => setVoucherModal(null)}>
+              <Text style={styles.modalBtnText}>Fechar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 };
@@ -235,7 +279,19 @@ const styles = StyleSheet.create({
   premioFooter: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9', gap: 8 },
   trocaInfo: { fontSize: 11, color: '#B45309', fontWeight: '700' },
   resgatarBtn: { backgroundColor: CORES.coral, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
+  resgatarBtnDisabled: { backgroundColor: '#94A3B8' },
   resgatarBtnText: { color: '#FFF', fontWeight: '800', fontSize: 13 },
+
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.7)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalBox: { width: '100%', maxWidth: 360, backgroundColor: '#FFF', borderRadius: 24, padding: 22, alignItems: 'center' },
+  modalTitle: { fontSize: 18, fontWeight: '900', color: CORES.navy, marginTop: 8 },
+  modalSub: { fontSize: 13, fontWeight: '700', color: CORES.muted, textAlign: 'center', marginTop: 2 },
+  voucherHero: { width: '100%', backgroundColor: '#FFFBEB', borderWidth: 1.5, borderColor: '#FCD34D', borderRadius: 14, padding: 14, alignItems: 'center', marginTop: 14 },
+  voucherHeroLabel: { fontSize: 10, fontWeight: '800', color: '#92400E', letterSpacing: 0.6 },
+  voucherHeroCode: { fontSize: 24, fontWeight: '900', color: CORES.navy, letterSpacing: 2, marginTop: 4 },
+  modalInfo: { fontSize: 12, color: CORES.muted, textAlign: 'center', marginTop: 12, lineHeight: 18 },
+  modalBtn: { width: '100%', backgroundColor: CORES.navy, paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 16 },
+  modalBtnText: { color: '#FFF', fontWeight: '800', fontSize: 14 },
 
   voucherCard: {
     backgroundColor: '#FFFBEB',
