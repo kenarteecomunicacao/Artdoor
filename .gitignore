@@ -23,3 +23,6 @@ Backend/uploads/*
 .DS_Store
 Thumbs.db
 *.log
+subir-github.ps1
+configurar-github-auto.ps1
+ultimo-erro-git.txt
