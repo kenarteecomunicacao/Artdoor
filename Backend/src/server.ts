@@ -10,6 +10,7 @@ import { database, initAppDatabase, isPostgres, withTransaction } from './databa
 import { parseGeoFile } from './parsers/geoParser.js';
 import { exigirAuth, gerarToken, type AuthRequest } from './middleware/auth.js';
 import { mobileRouter } from './routes/mobile.js';
+import { publicoRouter } from './routes/publico.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3333);
@@ -24,6 +25,7 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '15mb' }));
 app.use('/uploads', express.static(uploadsDir));
 app.use('/api/mobile', mobileRouter);
+app.use('/api/publico', publicoRouter);
 
 const uploadMemoria = multer({
   storage: multer.memoryStorage(),
