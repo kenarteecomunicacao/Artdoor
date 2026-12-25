@@ -2,6 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiMobile } from '../api';
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+  triggerLocalNotification,
+  type PermStatus,
+} from '../notifications';
 import { CORES } from '../theme';
 
 interface PerfilScreenProps {
@@ -9,9 +15,18 @@ interface PerfilScreenProps {
   onAtualizado: () => void;
 }
 
+const DEFAULT_PREFS = {
+  obras_proximas: true,
+  autores_completos: false,
+  rodadas_premios: true,
+  quizzes_pesquisas: true,
+};
+
 export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualizado }) => {
   const [perfil, setPerfil] = useState<any>(null);
   const [salvando, setSalvando] = useState(false);
+  const [permStatus, setPermStatus] = useState<PermStatus>(getNotificationPermission());
+  const [avisoTeste, setAvisoTeste] = useState('');
 
   const carregar = useCallback(async () => {
     const res = await apiMobile('/api/mobile/perfil');
@@ -36,6 +51,42 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
     }
   }
 
+  async function alternarNotif(chave: keyof typeof DEFAULT_PREFS, valor: boolean) {
+    setSalvando(true);
+    const atuais = { ...DEFAULT_PREFS, ...(perfil?.notif_prefs || {}) };
+    const novas = { ...atuais, [chave]: valor };
+    setPerfil((prev: any) => ({ ...prev, notif_prefs: novas }));
+    try {
+      await apiMobile('/api/mobile/perfil', {
+        method: 'PUT',
+        body: JSON.stringify({ notif_prefs: novas }),
+      });
+      onAtualizado();
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function ativarPermissaoAparelho() {
+    const res = await requestNotificationPermission();
+    setPermStatus(res);
+    if (res === 'granted') {
+      triggerLocalNotification('Artdoor • Notificações ativadas!', 'Você será avisado ao passar por obras próximas.');
+      setAvisoTeste('Notificações do aparelho ativadas com sucesso!');
+    } else if (res === 'denied') {
+      setAvisoTeste('Permissão bloqueada no navegador. Você ainda verá os alertas dentro do app.');
+    } else {
+      setAvisoTeste('Alertas internos do aplicativo estão ativos.');
+    }
+  }
+
+  function testarAlerta() {
+    triggerLocalNotification('Artdoor • Obra próxima!', 'Uma obra de arte está a 19m de você no Farol da Barra.');
+    setAvisoTeste('Alerta de teste disparado! (Na aba Radar, o banner automático aparece ao entrar no raio.)');
+  }
+
+  const prefs = { ...DEFAULT_PREFS, ...(perfil?.notif_prefs || {}) };
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.scroll}>
       <View style={styles.profileHeader}>
@@ -59,13 +110,102 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
         </View>
       </View>
 
+      {/* Preferências de Notificações (salvas no Supabase) */}
+      <View style={styles.card}>
+        <View style={styles.cardHeaderRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            <Ionicons name="notifications-outline" size={18} color={CORES.coral} />
+            <Text style={styles.cardTitle}>Notificações</Text>
+          </View>
+          <View
+            style={[
+              styles.permBadge,
+              permStatus === 'granted' ? styles.permBadgeOk : styles.permBadgeWait,
+            ]}
+          >
+            <Text
+              style={[
+                styles.permBadgeText,
+                permStatus === 'granted' ? { color: '#166534' } : { color: '#92400E' },
+              ]}
+            >
+              {permStatus === 'granted' ? 'Ativadas ✓' : permStatus === 'denied' ? 'Bloqueadas' : 'In-app'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.prefList}>
+          <View style={styles.prefItem}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.prefTitle}>Obras próximas (Geofencing)</Text>
+              <Text style={styles.prefSub}>Avise automaticamente quando eu passar no raio de um Ponto de Arte.</Text>
+            </View>
+            <Switch
+              value={prefs.obras_proximas}
+              disabled={salvando}
+              onValueChange={(v) => alternarNotif('obras_proximas', v)}
+              trackColor={{ false: '#CBD5E1', true: CORES.coral }}
+            />
+          </View>
+
+          <View style={styles.prefItem}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.prefTitle}>Autores já completos</Text>
+              <Text style={styles.prefSub}>Avisar mesmo quando eu já tiver coletado as 5 obras do artista.</Text>
+            </View>
+            <Switch
+              value={prefs.autores_completos}
+              disabled={salvando}
+              onValueChange={(v) => alternarNotif('autores_completos', v)}
+              trackColor={{ false: '#CBD5E1', true: CORES.coral }}
+            />
+          </View>
+
+          <View style={styles.prefItem}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.prefTitle}>Rodadas & Prêmios</Text>
+              <Text style={styles.prefSub}>Virada semanal às segundas-feiras e avisos de premiação (prazo 24h).</Text>
+            </View>
+            <Switch
+              value={prefs.rodadas_premios}
+              disabled={salvando}
+              onValueChange={(v) => alternarNotif('rodadas_premios', v)}
+              trackColor={{ false: '#CBD5E1', true: CORES.coral }}
+            />
+          </View>
+
+          <View style={[styles.prefItem, { borderBottomWidth: 0, paddingBottom: 0 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.prefTitle}>Quizzes & Pesquisas</Text>
+              <Text style={styles.prefSub}>Avisar quando houver nova atividade cultural valendo pontos.</Text>
+            </View>
+            <Switch
+              value={prefs.quizzes_pesquisas}
+              disabled={salvando}
+              onValueChange={(v) => alternarNotif('quizzes_pesquisas', v)}
+              trackColor={{ false: '#CBD5E1', true: CORES.coral }}
+            />
+          </View>
+        </View>
+
+        <View style={styles.notifActions}>
+          <TouchableOpacity style={styles.permBtn} onPress={ativarPermissaoAparelho}>
+            <Text style={styles.permBtnText}>Ativar no aparelho</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.testBtn} onPress={testarAlerta}>
+            <Text style={styles.testBtnText}>Testar alerta</Text>
+          </TouchableOpacity>
+        </View>
+        {avisoTeste ? <Text style={styles.avisoTeste}>{avisoTeste}</Text> : null}
+      </View>
+
       {/* Modo Apenas Colecionador (Cláusula XIV do Regulamento) */}
       <View style={styles.card}>
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>Modo "Apenas Colecionador"</Text>
             <Text style={styles.cardSub}>
-              Ative se quiser apenas colecionar obras no álbum sem participar do ranking ou prêmios.
+              Colecione e compartilhe obras livremente sem participar do ranking ou prêmios.
             </Text>
           </View>
           <Switch
@@ -130,6 +270,28 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: CORES.border,
   },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  permBadge: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10 },
+  permBadgeOk: { backgroundColor: '#DCFCE7' },
+  permBadgeWait: { backgroundColor: '#FEF3C7' },
+  permBadgeText: { fontSize: 10, fontWeight: '800' },
+  prefList: { gap: 10 },
+  prefItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  prefTitle: { fontSize: 13, fontWeight: '700', color: CORES.navy },
+  prefSub: { fontSize: 11, color: CORES.muted, marginTop: 2, lineHeight: 15 },
+  notifActions: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  permBtn: { flex: 1, backgroundColor: CORES.blue, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
+  permBtnText: { color: '#FFF', fontSize: 12, fontWeight: '800' },
+  testBtn: { flex: 1, backgroundColor: '#F1F5F9', paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
+  testBtnText: { color: CORES.navy, fontSize: 12, fontWeight: '800' },
+  avisoTeste: { marginTop: 10, fontSize: 11, fontWeight: '600', color: CORES.navy, textAlign: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cardTitle: { fontSize: 14, fontWeight: '800', color: CORES.navy },
   cardSub: { fontSize: 12, color: CORES.muted, marginTop: 4, lineHeight: 18 },

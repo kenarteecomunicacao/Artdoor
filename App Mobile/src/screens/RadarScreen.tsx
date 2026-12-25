@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -12,6 +12,7 @@ import {
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { apiMobile } from '../api';
+import { triggerLocalNotification } from '../notifications';
 import { CORES } from '../theme';
 import { FlipCard3D } from '../components/FlipCard3D';
 import { RadarMap } from '../components/RadarMap';
@@ -34,19 +35,46 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
   const [loading, setLoading] = useState(true);
   const [coletandoId, setColetandoId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState('');
+  const [alertaProximo, setAlertaProximo] = useState<any>(null);
   const [cartaRecemColetada, setCartaRecemColetada] = useState<any>(null);
+  const notificadosRef = useRef<Set<number>>(new Set());
 
   const carregarRadar = useCallback(async () => {
     setLoading(true);
     try {
       const res = await apiMobile(`/api/mobile/radar?lat=${coords.lat}&lng=${coords.lng}&limite=20`);
       setDados(res);
+
+      // Alerta automático "Obras Próximas" respeitando preferências do usuário
+      const prefs = res?.notif_prefs || { obras_proximas: true, autores_completos: false };
+      if (prefs.obras_proximas && Array.isArray(res?.pontos)) {
+        const candidato = res.pontos.find((p: any) => {
+          if (!p.dentro_do_raio) return false;
+          if (p.em_cooldown && !modoTeste) return false;
+          if (!prefs.autores_completos && p.artista && p.artista.coletadas >= 5) return false;
+          return true;
+        });
+        if (candidato) {
+          setAlertaProximo(candidato);
+          if (!notificadosRef.current.has(candidato.id)) {
+            notificadosRef.current.add(candidato.id);
+            triggerLocalNotification(
+              `Obra próxima no Artdoor!`,
+              `${candidato.artista?.nome_artistico || 'Nova obra'} está a ${candidato.distancia_metros}m (${candidato.descricao}).`
+            );
+          }
+        } else {
+          setAlertaProximo(null);
+        }
+      } else {
+        setAlertaProximo(null);
+      }
     } catch (e: any) {
       setFeedback(e.message);
     } finally {
       setLoading(false);
     }
-  }, [coords.lat, coords.lng]);
+  }, [coords.lat, coords.lng, modoTeste]);
 
   useEffect(() => {
     carregarRadar();
@@ -153,6 +181,27 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
             </View>
           </ScrollView>
         </View>
+
+        {/* Alerta automático Push/Local de Obra Próxima */}
+        {alertaProximo && (
+          <View style={styles.pushBanner}>
+            <View style={styles.pushIconWrap}>
+              <Ionicons name="notifications" size={18} color="#FFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.pushTitle}>Obra próxima detectada!</Text>
+              <Text style={styles.pushText} numberOfLines={2}>
+                {alertaProximo.artista?.nome_artistico || 'Artista'} está a {alertaProximo.distancia_metros}m ({alertaProximo.descricao}).
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.pushAction} onPress={() => coletar(alertaProximo)}>
+              <Text style={styles.pushActionText}>Coletar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setAlertaProximo(null)} style={{ padding: 2 }}>
+              <Ionicons name="close" size={16} color="#92400E" />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {feedback ? (
           <View style={styles.alertBox}>
@@ -322,6 +371,29 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: CORES.yellow },
   chipText: { color: '#E2E8F0', fontSize: 11, fontWeight: '600' },
   chipTextActive: { color: CORES.navy, fontWeight: '800' },
+  pushBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 12,
+  },
+  pushIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: CORES.coral,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pushTitle: { fontSize: 12, fontWeight: '900', color: '#78350F' },
+  pushText: { fontSize: 11, color: '#92400E', marginTop: 1 },
+  pushAction: { backgroundColor: CORES.navy, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 9 },
+  pushActionText: { color: '#FFF', fontSize: 11, fontWeight: '800' },
   alertBox: {
     flexDirection: 'row',
     alignItems: 'center',

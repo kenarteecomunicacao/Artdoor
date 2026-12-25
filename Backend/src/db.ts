@@ -344,6 +344,12 @@ export function initDatabase() {
   if (!colsCidade.some((c) => c.name === 'distribuicao_grupos_em')) {
     db.exec("ALTER TABLE cidades ADD COLUMN distribuicao_grupos_em TEXT DEFAULT ''");
   }
+  const colsJog = db.prepare('PRAGMA table_info(jogadores)').all() as Array<{ name: string }>;
+  if (colsJog.length > 0 && !colsJog.some((c) => c.name === 'notif_prefs_json')) {
+    db.exec(
+      `ALTER TABLE jogadores ADD COLUMN notif_prefs_json TEXT NOT NULL DEFAULT '{"obras_proximas":true,"autores_completos":false,"rodadas_premios":true,"quizzes_pesquisas":true}'`
+    );
+  }
   // Preenche data de distribuição para cidades que já possuem grupos criados
   db.exec(`
     UPDATE cidades

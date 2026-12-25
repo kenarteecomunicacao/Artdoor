@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS jogadores (
   bairro TEXT DEFAULT '',
   interesses_json TEXT NOT NULL DEFAULT '[]',
   apenas_colecionador BOOLEAN NOT NULL DEFAULT FALSE,
+  notif_prefs_json TEXT NOT NULL DEFAULT '{"obras_proximas":true,"autores_completos":false,"rodadas_premios":true,"quizzes_pesquisas":true}',
   ativo BOOLEAN NOT NULL DEFAULT TRUE,
   criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

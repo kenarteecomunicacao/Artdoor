@@ -139,6 +139,21 @@ mobileRouter.post(
   })
 );
 
+const DEFAULT_NOTIF_PREFS = {
+  obras_proximas: true,
+  autores_completos: false,
+  rodadas_premios: true,
+  quizzes_pesquisas: true,
+};
+
+function parseNotifPrefs(raw?: string) {
+  try {
+    return { ...DEFAULT_NOTIF_PREFS, ...(JSON.parse(raw || '{}') || {}) };
+  } catch {
+    return { ...DEFAULT_NOTIF_PREFS };
+  }
+}
+
 mobileRouter.get(
   '/perfil',
   exigirJogador,
@@ -160,6 +175,7 @@ mobileRouter.get(
       bairro: jog.bairro || '',
       interesses: safeJson(jog.interesses_json),
       apenas_colecionador: Boolean(jog.apenas_colecionador),
+      notif_prefs: parseNotifPrefs(jog.notif_prefs_json),
       estatisticas: { total_coletas: totalColetas, total_compartilhamentos: totalLinks },
     });
   })
@@ -169,24 +185,29 @@ mobileRouter.put(
   '/perfil',
   exigirJogador,
   wrap(async (req, res) => {
-    const { faixa_etaria, genero, bairro, interesses, apenas_colecionador } = req.body ?? {};
+    const { faixa_etaria, genero, bairro, interesses, apenas_colecionador, notif_prefs } = req.body ?? {};
     const atual = await database.get('SELECT * FROM jogadores WHERE id = ?', [req.jogador.id]);
     if (!atual) {
       res.status(404).json({ erro: 'Jogador não encontrado.' });
       return;
     }
+    const mergedNotif = notif_prefs
+      ? JSON.stringify({ ...parseNotifPrefs(atual.notif_prefs_json), ...notif_prefs })
+      : atual.notif_prefs_json || JSON.stringify(DEFAULT_NOTIF_PREFS);
+
     await database.run(
-      `UPDATE jogadores SET faixa_etaria = ?, genero = ?, bairro = ?, interesses_json = ?, apenas_colecionador = ? WHERE id = ?`,
+      `UPDATE jogadores SET faixa_etaria = ?, genero = ?, bairro = ?, interesses_json = ?, apenas_colecionador = ?, notif_prefs_json = ? WHERE id = ?`,
       [
         faixa_etaria ?? atual.faixa_etaria,
         genero ?? atual.genero,
         bairro ?? atual.bairro,
         interesses ? JSON.stringify(interesses) : atual.interesses_json,
         apenas_colecionador !== undefined ? boolVal(apenas_colecionador) : boolVal(atual.apenas_colecionador),
+        mergedNotif,
         req.jogador.id,
       ]
     );
-    res.json({ ok: true });
+    res.json({ ok: true, notif_prefs: parseNotifPrefs(mergedNotif) });
   })
 );
 
@@ -333,6 +354,7 @@ mobileRouter.get(
       mostra: mostra ? { id: Number(mostra.id), codigo: mostra.codigo, titulo: mostra.titulo } : null,
       rodada: rodada ? { id: Number(rodada.id), codigo: rodada.codigo, data_inicio: rodada.data_inicio, data_fim: rodada.data_fim } : null,
       cooldown_horas: cooldownHoras,
+      notif_prefs: parseNotifPrefs(jog?.notif_prefs_json),
       pontos: pontosEnriquecidos,
     });
   })

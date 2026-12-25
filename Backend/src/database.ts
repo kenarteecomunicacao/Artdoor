@@ -34,6 +34,9 @@ export async function initAppDatabase(): Promise<void> {
     if (fs.existsSync(mobileSchemaPath)) {
       await pool.query(fs.readFileSync(mobileSchemaPath, 'utf8'));
     }
+    await pool.query(
+      `ALTER TABLE jogadores ADD COLUMN IF NOT EXISTS notif_prefs_json TEXT NOT NULL DEFAULT '{"obras_proximas":true,"autores_completos":false,"rodadas_premios":true,"quizzes_pesquisas":true}'`
+    );
     // Garante jogador de demonstração no Supabase para teste imediato do App Mobile
     const existeJog = await pool.query("SELECT id FROM jogadores WHERE lower(email) = 'jogador@artdoor.com.br'");
     if (existeJog.rowCount === 0) {
