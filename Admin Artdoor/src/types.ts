@@ -25,6 +25,7 @@ export interface Cidade {
   extensao_territorial: string;
   populacao: string;
   inicio_operacao: string;
+  distribuicao_grupos_em?: string;
   total_pontos?: number;
   total_grupos?: number;
   total_mostras?: number;
@@ -109,6 +110,7 @@ export interface Mostra {
   curadores_nomes?: string[];
   total_rodadas?: number;
   total_artistas?: number;
+  total_programacao?: number;
   rodadas?: Rodada[];
 }
 

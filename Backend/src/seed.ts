@@ -79,6 +79,7 @@ if (gruposExistentes === 0) {
     }
     const updPonto = db.prepare('UPDATE pontos SET grupo_id = ? WHERE id = ?');
     pontosAtivos.forEach((p, idx) => updPonto.run(gIds[idx % 32], p.id));
+    db.prepare("UPDATE cidades SET distribuicao_grupos_em = datetime('now', 'localtime') WHERE id = ?").run(salvador.id);
     db.exec('COMMIT');
     console.log(`32 grupos equilibrados (A.001 a A.032) gerados com ${pontosAtivos.length} pontos.`);
   }

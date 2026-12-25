@@ -469,6 +469,18 @@ app.post('/api/cidades/:cidadeId/grupos', exigirAuth, (req, res) => {
 // Geração automática equilibrada de N grupos (ex.: 32 grupos para 32 artistas!)
 app.post('/api/cidades/:cidadeId/grupos/auto-distribuir', exigirAuth, (req, res) => {
   const cidadeId = Number(req.params.cidadeId);
+  const cidade = db.prepare('SELECT id, distribuicao_grupos_em FROM cidades WHERE id = ?').get(cidadeId) as any;
+  if (!cidade) {
+    res.status(404).json({ erro: 'Cidade não encontrada.' });
+    return;
+  }
+  if (cidade.distribuicao_grupos_em) {
+    res.status(409).json({
+      erro: `A distribuição automática de pontos já foi realizada nesta cidade em ${cidade.distribuicao_grupos_em}.`,
+    });
+    return;
+  }
+
   const quantidadeGrupos = Math.min(Math.max(Number(req.body?.quantidade_grupos || 32), 1), 200);
   const prefixo = String(req.body?.prefixo || 'A').trim().toUpperCase();
   const excluirTesteAlfa = req.body?.excluir_teste_alfa !== false;
@@ -505,19 +517,27 @@ app.post('/api/cidades/:cidadeId/grupos/auto-distribuir', exigirAuth, (req, res)
       updPonto.run(gid, p.id);
     });
 
+    db.prepare("UPDATE cidades SET distribuicao_grupos_em = datetime('now', 'localtime') WHERE id = ?").run(cidadeId);
+
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
   }
 
+  const cidadeAtualizada = db.prepare('SELECT distribuicao_grupos_em FROM cidades WHERE id = ?').get(cidadeId) as any;
   const grupos = db
     .prepare(`
       SELECT g.*, (SELECT COUNT(*) FROM pontos p WHERE p.grupo_id = g.id) AS total_pontos
       FROM grupos_pontos g WHERE g.cidade_id = ? ORDER BY g.nome ASC
     `)
     .all(cidadeId);
-  res.json({ total_grupos: grupos.length, total_pontos_distribuidos: pontos.length, grupos });
+  res.json({
+    total_grupos: grupos.length,
+    total_pontos_distribuidos: pontos.length,
+    distribuicao_grupos_em: cidadeAtualizada?.distribuicao_grupos_em || '',
+    grupos,
+  });
 });
 
 app.delete('/api/grupos/:id', exigirAuth, (req, res) => {
@@ -628,7 +648,17 @@ app.get('/api/mostras/:id', exigirAuth, (req, res) => {
     `)
     .all(id);
 
-  res.json({ ...mostra, curadores: safeJsonArray(mostra.curadores_json), rodadas, artistas });
+  const totalProgramacao = (
+    db.prepare('SELECT COUNT(*) AS n FROM programacao_rodadas WHERE mostra_id = ?').get(id) as any
+  ).n;
+
+  res.json({
+    ...mostra,
+    curadores: safeJsonArray(mostra.curadores_json),
+    rodadas,
+    artistas,
+    total_programacao: totalProgramacao,
+  });
 });
 
 app.post('/api/cidades/:cidadeId/mostras', exigirAuth, (req, res) => {
@@ -917,6 +947,17 @@ app.post('/api/mostras/:mostraId/programacao/auto-gerar', exigirAuth, (req, res)
   const mostra = db.prepare('SELECT * FROM mostras WHERE id = ?').get(mostraId) as any;
   if (!mostra) {
     res.status(404).json({ erro: 'Mostra não encontrada.' });
+    return;
+  }
+
+  // Trava de segurança: impede gerar novo rodízio automático enquanto houver Mostra ativa com programação em andamento
+  const jaTemProgramacao = (
+    db.prepare('SELECT COUNT(*) AS n FROM programacao_rodadas WHERE mostra_id = ?').get(mostraId) as any
+  ).n;
+  if (mostra.status === 'ativa' && jaTemProgramacao > 0) {
+    res.status(409).json({
+      erro: 'Rodízio travado: esta Mostra já está ativa com programação em andamento. Use o ajuste manual se precisar alterar um vínculo específico.',
+    });
     return;
   }
 

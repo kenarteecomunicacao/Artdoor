@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS cidades (
   extensao_territorial TEXT DEFAULT '',
   populacao TEXT DEFAULT '',
   inicio_operacao DATE,
+  distribuicao_grupos_em TIMESTAMPTZ,
   criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

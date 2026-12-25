@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { CalendarRange, Wand2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { CalendarRange, Wand2, CheckCircle2, AlertCircle, Lock } from 'lucide-react';
 import { api } from '../api';
 import type { Artista, Cidade, GrupoPontos, Mostra, ProgramacaoItem, Rodada } from '../types';
 
@@ -92,6 +92,7 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({ cidade }) => {
   }
 
   const rodadaAtualObj = rodadas.find((r) => String(r.id) === rodadaSel);
+  const rodizioTravado = Boolean(mostra && mostra.status === 'ativa' && (mostra.total_programacao || 0) > 0);
 
   return (
     <div className="space-y-5">
@@ -103,13 +104,25 @@ export const ScheduleTab: React.FC<ScheduleTabProps> = ({ cidade }) => {
           </p>
         </div>
         {mostra && (
-          <button
-            onClick={handleAutoGerar}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0088CC] hover:bg-[#0074AD] text-white text-sm font-semibold shadow-xs cursor-pointer"
-          >
-            <Wand2 className="w-4 h-4" />
-            Gerar Rodízio Automático (13 Rodadas)
-          </button>
+          <div className="flex flex-col items-end gap-1">
+            <button
+              onClick={handleAutoGerar}
+              disabled={rodizioTravado}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold shadow-xs transition ${
+                rodizioTravado
+                  ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                  : 'bg-[#0088CC] hover:bg-[#0074AD] text-white cursor-pointer'
+              }`}
+            >
+              {rodizioTravado ? <Lock className="w-4 h-4" /> : <Wand2 className="w-4 h-4" />}
+              Gerar Rodízio Automático (13 Rodadas)
+            </button>
+            {rodizioTravado && (
+              <span className="text-[11px] font-medium text-amber-700">
+                Travado enquanto esta Mostra ativa tiver programação em andamento ({mostra.total_programacao} alocações)
+              </span>
+            )}
+          </div>
         )}
       </div>
 

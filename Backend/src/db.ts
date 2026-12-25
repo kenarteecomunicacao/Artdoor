@@ -44,6 +44,7 @@ export function initDatabase() {
       extensao_territorial TEXT DEFAULT '',
       populacao TEXT DEFAULT '',
       inicio_operacao TEXT DEFAULT '',
+      distribuicao_grupos_em TEXT DEFAULT '',
       criado_em TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -267,6 +268,21 @@ export function initDatabase() {
       status TEXT NOT NULL DEFAULT 'Simulado (local)',
       criado_em TEXT NOT NULL DEFAULT (datetime('now'))
     );
+  `);
+
+  // Migração segura para bancos locais já criados antes da coluna distribuicao_grupos_em
+  const colsCidade = db.prepare('PRAGMA table_info(cidades)').all() as Array<{ name: string }>;
+  if (!colsCidade.some((c) => c.name === 'distribuicao_grupos_em')) {
+    db.exec("ALTER TABLE cidades ADD COLUMN distribuicao_grupos_em TEXT DEFAULT ''");
+  }
+  // Preenche data de distribuição para cidades que já possuem grupos criados
+  db.exec(`
+    UPDATE cidades
+    SET distribuicao_grupos_em = (
+      SELECT MIN(g.criado_em) FROM grupos_pontos g WHERE g.cidade_id = cidades.id
+    )
+    WHERE (distribuicao_grupos_em IS NULL OR distribuicao_grupos_em = '')
+      AND EXISTS (SELECT 1 FROM grupos_pontos g WHERE g.cidade_id = cidades.id)
   `);
 
   seedDefaults();
