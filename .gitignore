@@ -25,4 +25,5 @@ Thumbs.db
 *.log
 subir-github.ps1
 configurar-github-auto.ps1
+Backend/configurar-supabase.ps1
 ultimo-erro-git.txt
