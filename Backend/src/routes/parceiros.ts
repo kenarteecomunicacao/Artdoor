@@ -395,6 +395,9 @@ parceirosPortalRouter.post(
       nome,
       descricao = '',
       percentual_troca = 70,
+      custo_pontos = 300,
+      estoque_total = 3,
+      resgate_imediato = false,
       anuncio_titulo,
       criativo_url = '',
       cta_url = 'https://www.artdoor.com.br',
@@ -470,10 +473,13 @@ parceirosPortalRouter.post(
     const sorteadosIds = sorteados.map((p) => Number(p.id));
     const tituloAnuncioFinal = String(anuncio_titulo || `${parceiro?.nome || 'Parceiro'} — ${nome}`).trim();
 
+    const custoNorm = Math.max(10, Number(custo_pontos || 300));
+    const estoqueNorm = Math.max(1, Number(estoque_total || 3));
+
     const { premioId, campanhaId } = await withTransaction(async (tx) => {
       const pInfo = await tx.run(
-        `INSERT INTO premios (mostra_id, rodada_id, parceiro_id, nome, descricao, percentual_troca, anuncio_url, pontos_alocados_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO premios (mostra_id, rodada_id, parceiro_id, nome, descricao, percentual_troca, custo_pontos, estoque_total, estoque_disponivel, resgate_imediato, anuncio_url, pontos_alocados_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           Number(mostra_id),
           Number(rodada_id),
@@ -481,6 +487,10 @@ parceirosPortalRouter.post(
           String(nome).trim(),
           descricao,
           Number(percentual_troca),
+          custoNorm,
+          estoqueNorm,
+          estoqueNorm,
+          boolVal(resgate_imediato),
           criativo_url,
           JSON.stringify(sorteadosIds),
         ]

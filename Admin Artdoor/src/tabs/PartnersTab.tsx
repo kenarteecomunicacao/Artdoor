@@ -19,6 +19,9 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
   const [cfgPermuta, setCfgPermuta] = useState({
     cota_pontos_por_premio_parceiro: 10,
     percentual_max_parceiros_cidade: 10,
+    drop_dia_semana: 'quinta',
+    drop_horario: '19:00',
+    drop_modo_teste_aberto: true,
   });
   const [salvandoCfg, setSalvandoCfg] = useState(false);
 
@@ -35,7 +38,9 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
     parceiro_id: '',
     nome: '',
     descricao: '',
-    percentual_troca: 70,
+    custo_pontos: 300,
+    estoque_total: 5,
+    resgate_imediato: false,
   });
   const [formReserva, setFormReserva] = useState({
     titulo: '',
@@ -63,6 +68,9 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
     setCfgPermuta({
       cota_pontos_por_premio_parceiro: Number(mapCfg.cota_pontos_por_premio_parceiro ?? 10) || 10,
       percentual_max_parceiros_cidade: Number(mapCfg.percentual_max_parceiros_cidade ?? 10) || 10,
+      drop_dia_semana: mapCfg.drop_dia_semana || 'quinta',
+      drop_horario: mapCfg.drop_horario || '19:00',
+      drop_modo_teste_aberto: (mapCfg.drop_modo_teste_aberto ?? 'true') === 'true',
     });
 
     const ativa = ms.find((m) => m.status === 'ativa') || ms[0];
@@ -107,8 +115,16 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
         parceiro_id: formPremio.parceiro_id ? Number(formPremio.parceiro_id) : null,
       }),
     });
-    setFormPremio({ rodada_id: '', parceiro_id: '', nome: '', descricao: '', percentual_troca: 70 });
-    setMsg('Prêmio cadastrado!');
+    setFormPremio({
+      rodada_id: '',
+      parceiro_id: '',
+      nome: '',
+      descricao: '',
+      custo_pontos: 300,
+      estoque_total: 5,
+      resgate_imediato: false,
+    });
+    setMsg('Prêmio cadastrado na Vitrine do Drop Cultural!');
     await carregar();
   }
 
@@ -145,10 +161,13 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
         body: JSON.stringify({
           cota_pontos_por_premio_parceiro: cfgPermuta.cota_pontos_por_premio_parceiro,
           percentual_max_parceiros_cidade: cfgPermuta.percentual_max_parceiros_cidade,
+          drop_dia_semana: cfgPermuta.drop_dia_semana,
+          drop_horario: cfgPermuta.drop_horario,
+          drop_modo_teste_aberto: String(cfgPermuta.drop_modo_teste_aberto),
         }),
       });
       setMsg(
-        `Regras de permuta atualizadas! Agora cada prêmio cultural sorteia ${cfgPermuta.cota_pontos_por_premio_parceiro} pontos (teto de ${cfgPermuta.percentual_max_parceiros_cidade}% da cidade).`
+        `Regras atualizadas! Permuta: ${cfgPermuta.cota_pontos_por_premio_parceiro} pts/prêmio (teto ${cfgPermuta.percentual_max_parceiros_cidade}%) • Drop Cultural: ${cfgPermuta.drop_dia_semana}-feira às ${cfgPermuta.drop_horario}.`
       );
       await carregar();
     } finally {
@@ -161,7 +180,7 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
       <div>
         <h2 className="text-xl font-bold text-[#1E2C3E]">Parceiros Culturais, Prêmios & Anúncios Reserva</h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Prêmios semanais (troca voluntária padrão 70%) + Prêmios da Mostra + Pool reserva para pontos sem anunciante.
+          Clube de Pontos + Drop Cultural semanal + Permuta cultural (teto 10% da cidade) + Pool reserva para pontos sem anunciante.
         </p>
       </div>
 
@@ -171,19 +190,18 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
         </div>
       )}
 
-      {/* Regras de Permuta Cultural (configuráveis pela KEN para o Admin Parceiros) */}
+      {/* Regras de Permuta Cultural e Drop Cultural (configuráveis pela KEN) */}
       <form
         onSubmit={salvarRegrasPermuta}
-        className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-end justify-between gap-4"
+        className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
       >
-        <div className="space-y-1 max-w-md">
+        <div className="space-y-1">
           <h3 className="font-bold text-sm text-[#1E2C3E] flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-[#0088CC]" />
-            Regras de Permuta Cultural (Admin Parceiros)
+            Regras de Permuta Cultural & Drop Cultural (Clube de Pontos)
           </h3>
           <p className="text-xs text-slate-500">
-            Define quantos pontos aleatórios cada prêmio cultural libera e o teto percentual máximo da cidade destinado a
-            parceiros por rodada.
+            Configure pontos sorteados por prêmio, teto percentual de permuta na cidade e dia/horário de abertura do Drop Cultural.
           </p>
         </div>
 
@@ -198,11 +216,11 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
               onChange={(e) =>
                 setCfgPermuta({ ...cfgPermuta, cota_pontos_por_premio_parceiro: Math.max(1, Number(e.target.value)) })
               }
-              className="w-28 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-[#1E2C3E]"
+              className="w-24 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-[#1E2C3E]"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Teto da Cidade (%)</label>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Teto Cidade (%)</label>
             <input
               type="number"
               min={1}
@@ -211,15 +229,42 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
               onChange={(e) =>
                 setCfgPermuta({ ...cfgPermuta, percentual_max_parceiros_cidade: Math.max(1, Number(e.target.value)) })
               }
-              className="w-28 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-[#1E2C3E]"
+              className="w-24 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-[#1E2C3E]"
             />
           </div>
-          <div className="text-xs text-slate-500 pb-2">
-            Em <strong>{cidade.nome}</strong> ({cidade.total_pontos || 2240} pts): até{' '}
-            <strong className="text-[#0088CC]">
-              {Math.floor(((cidade.total_pontos || 2240) * cfgPermuta.percentual_max_parceiros_cidade) / 100)} pts/rodada
-            </strong>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Dia do Drop Cultural</label>
+            <select
+              value={cfgPermuta.drop_dia_semana}
+              onChange={(e) => setCfgPermuta({ ...cfgPermuta, drop_dia_semana: e.target.value })}
+              className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-[#1E2C3E]"
+            >
+              <option value="segunda">Segunda-feira</option>
+              <option value="terca">Terça-feira</option>
+              <option value="quarta">Quarta-feira</option>
+              <option value="quinta">Quinta-feira (padrão)</option>
+              <option value="sexta">Sexta-feira</option>
+              <option value="sabado">Sábado</option>
+              <option value="domingo">Domingo</option>
+            </select>
           </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Horário do Drop</label>
+            <input
+              type="time"
+              value={cfgPermuta.drop_horario}
+              onChange={(e) => setCfgPermuta({ ...cfgPermuta, drop_horario: e.target.value })}
+              className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono font-bold text-[#1E2C3E]"
+            />
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 pb-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cfgPermuta.drop_modo_teste_aberto}
+              onChange={(e) => setCfgPermuta({ ...cfgPermuta, drop_modo_teste_aberto: e.target.checked })}
+            />
+            Vitrine liberada (modo teste)
+          </label>
           <button
             type="submit"
             disabled={salvandoCfg}
@@ -390,7 +435,9 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
                 <div>
                   <div className="font-semibold text-[#1E2C3E]">{pr.nome}</div>
                   <div className="text-xs text-slate-500">
-                    {pr.rodada_codigo ? `Rodada ${pr.rodada_codigo} • Troca: ${pr.percentual_troca}% pts` : 'Prêmio Final da Mostra'}
+                    {pr.rodada_codigo ? `Rodada ${pr.rodada_codigo}` : 'Especial 13ª Rodada'} •{' '}
+                    <strong>{pr.custo_pontos ?? 300} pts</strong> • Estoque:{' '}
+                    <strong>{pr.estoque_disponivel ?? pr.estoque_total ?? 5}/{pr.estoque_total ?? 5}</strong>
                     {pr.parceiro_nome ? ` • ${pr.parceiro_nome}` : ''}
                   </div>
                 </div>
@@ -435,16 +482,30 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
                 ))}
               </select>
             </div>
-            <div className="flex items-center gap-3">
-              <label className="text-xs text-slate-600">Troca semanal (% pontos):</label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={formPremio.percentual_troca}
-                onChange={(e) => setFormPremio({ ...formPremio, percentual_troca: Number(e.target.value) })}
-                className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-0.5">Custo no Drop (pontos):</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={20000}
+                  step={10}
+                  value={formPremio.custo_pontos}
+                  onChange={(e) => setFormPremio({ ...formPremio, custo_pontos: Math.max(10, Number(e.target.value)) })}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-500 mb-0.5">Estoque (unidades):</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={formPremio.estoque_total}
+                  onChange={(e) => setFormPremio({ ...formPremio, estoque_total: Math.max(1, Number(e.target.value)) })}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono font-bold"
+                />
+              </div>
             </div>
             <button
               type="submit"

@@ -147,17 +147,14 @@
 
 ---
 
-## 7. Ranking, Pontuação Auditável, Prêmios e Resgate
-- **Extrato / *Ledger* de Pontuação:** Todo crédito, débito de resgate ou rejeição antifraude gera lançamento imutável para auditoria no Admin e consulta na tela **"Meu Extrato"** do App.
-- **Prêmios Semanais (por Rodada) × Prêmios da Mostra (Trimestral):**
-  - **Prêmio Semanal (Rodada — Troca Voluntária):** Divulgado **até quinta-feira** da rodada vigente (podendo ser anunciado antes — segunda, terça ou quarta). Ao fechar a rodada, o 1º colocado recebe a oferta com prazo configurável (padrão **24h**):
-    - **Se aceitar:** resgata o prêmio e **troca 70% da sua pontuação acumulada** (percentual padrão configurável no Admin ArtDoor, com opção de ajuste individual por prêmio).
-    - **Se recusar ou expirar o prazo:** mantém 100% da pontuação mirando a Mostra, e a oferta passa automaticamente para o próximo colocado da fila (2º, 3º...).
-  - **Prêmio Surpresa da Mostra (13ª Rodada — Cumulativo):** Mantido em sigilo durante a Mostra e revelado apenas na **derradeira (13ª) rodada**, sendo concedido de forma **cumulativa** ao prêmio da rodada final (elemento estratégico de risco/suspense do jogo).
-  - **Virada de Mostra:** Ao encerrar as 13 rodadas, a **pontuação do ranking zera** para iniciar a próxima Mostra em pé de igualdade; os **álbuns coletados e o histórico/conquistas do jogador permanecem salvos** permanentemente.
-  - **Evolução Futura:** Preparado na arquitetura para evoluir para catálogo **Híbrido**.
-- **App Mobile:** Exibe pontuação do 1º colocado, pontuação do usuário, extrato e resgate de prêmios.
-- **Site Público:** Vitrine de prêmios (rodadas e Mostra) e lista de ganhadores com dados mascarados/parciais (**sem CPF**, conforme LGPD).
+## 7. Clube de Pontos (Drop Cultural), Pontuação Auditável e Ranking Honorífico *(Caminho A Aprovado)*
+- **Extrato / *Ledger* de Pontuação:** Todo crédito, débito de resgate ou rejeição antifraude (incluindo **limite de 1 clique pontuável por dispositivo em cada obra**, validado por hash irreversível de ID local + IP/User-Agent) gera lançamento imutável para auditoria no Admin e consulta na tela **"Meu Extrato"** do App.
+- **Clube de Pontos & Drop Cultural Semanal (sem burocracia da Lei nº 5.768/71):**
+  - **Vitrine do Drop Cultural:** Produtos culturais ofertados pelos parceiros ficam em **modo Prévia** de segunda a quinta, exibindo **custo fixo em pontos** (ex.: 300 pts) e **estoque real em tempo real** (ex.: 3 pares de ingressos).
+  - **Abertura Semanal (padrão: quinta-feira às 19h, configurável no Admin ArtDoor):** A partir da abertura até domingo (ou até esgotar o estoque), qualquer usuário com saldo suficiente resgata por **ordem de solicitação** (com **trava atômica de estoque** no Supabase). O sistema debita **apenas o valor fixo do prêmio** (preservando o saldo restante) e gera o voucher `ART-XXXXXX`. Se esgotar, nenhum ponto é debitado.
+  - **Lançamento Especial de Encerramento (13ª Rodada):** Recompensas especiais de maior pontuação e estoque divulgado na 13ª rodada, mantendo a estratégia de economizar pontos ao longo do trimestre.
+  - **Ranking Honorífico (Hall de Colecionadores — estilo Duolingo/Strava):** Mantido no App e no Site (dados mascarados LGPD, sem CPF) com função social/honorífica, **desvinculado da entrega de prêmios**.
+  - **Validade dos Pontos na Virada de Mostra:** Ao encerrar as 13 rodadas, o saldo de pontos expira (zera) para iniciar a nova Mostra em igualdade de condições; os **álbuns coletados e o histórico/conquistas permanecem salvos** permanentemente.
 
 ---
 

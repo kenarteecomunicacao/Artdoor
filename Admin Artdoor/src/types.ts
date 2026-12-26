@@ -184,6 +184,10 @@ export interface Premio {
   nome: string;
   descricao: string;
   percentual_troca: number;
+  custo_pontos?: number;
+  estoque_total?: number;
+  estoque_disponivel?: number;
+  resgate_imediato?: boolean | number;
   anuncio_url: string;
   pontos_alocados: number[];
 }

@@ -671,7 +671,9 @@ mobileRouter.post(
       return;
     }
 
+    const ipUaRaw = `${req.ip || 'web'}|${req.headers['user-agent'] || ''}`;
     const visitanteHash = crypto.createHash('sha256').update(String(visitante_id)).digest('hex').slice(0, 16);
+    const ipUaHash = crypto.createHash('sha256').update(ipUaRaw).digest('hex').slice(0, 16);
 
     // Antifraude 1: próprio jogador clicando no próprio link
     if (eh_proprio_jogador) {
@@ -689,13 +691,28 @@ mobileRouter.post(
       return;
     }
 
-    // Antifraude 2: visitante repetido no mesmo link
+    // Antifraude 2: 1 clique pontuável por dispositivo naquele link OU na mesma obra do mesmo jogador
     const repetido = await database.get(
-      'SELECT id FROM cliques_links WHERE link_id = ? AND visitante_hash = ? AND valido = ?',
-      [link.id, visitanteHash, boolVal(true)]
+      `SELECT cl.id
+       FROM cliques_links cl
+       JOIN links_rastreaveis l2 ON l2.id = cl.link_id
+       WHERE l2.jogador_id = ? AND l2.obra_id = ?
+         AND cl.visitante_hash IN (?, ?)
+         AND cl.valido = ?
+       LIMIT 1`,
+      [link.jogador_id, link.obra_id, visitanteHash, ipUaHash, boolVal(true)]
     );
     if (repetido) {
-      res.json({ valido: false, pontos_gerados: 0, motivo: 'Este visitante já contabilizou ponto neste link.' });
+      await database.run(
+        `INSERT INTO cliques_links (link_id, visitante_hash, eh_proprio_jogador, valido, pontos_gerados, motivo)
+         VALUES (?, ?, ?, ?, 0, ?)`,
+        [link.id, visitanteHash, boolVal(false), boolVal(false), 'Clique repetido do mesmo dispositivo bloqueado (limite: 1 clique pontuável por dispositivo)']
+      );
+      res.json({
+        valido: false,
+        pontos_gerados: 0,
+        motivo: 'Este dispositivo já contabilizou ponto nesta obra (limite de 1 clique pontuável por dispositivo).',
+      });
       return;
     }
 
@@ -735,7 +752,52 @@ mobileRouter.post(
   })
 );
 
-// ======================== RANKING, PRÊMIOS (TROCA VOLUNTÁRIA 70%) E MEU EXTRATO ========================
+// ======================== CLUBE DE PONTOS (DROP CULTURAL), RANKING HONORÍFICO E MEU EXTRATO ========================
+
+const DIAS_SEMANA_MAP: Record<string, number> = {
+  domingo: 0,
+  segunda: 1,
+  terca: 2,
+  quarta: 3,
+  quinta: 4,
+  sexta: 5,
+  sabado: 6,
+};
+
+async function getDropConfig() {
+  const rows = await database.all(
+    "SELECT chave, valor FROM configuracoes_sistema WHERE chave IN ('drop_dia_semana', 'drop_horario', 'drop_modo_teste_aberto')"
+  );
+  const map = Object.fromEntries(rows.map((r) => [r.chave, String(r.valor)]));
+  const diaSemana = (map.drop_dia_semana || 'quinta').toLowerCase();
+  const horario = map.drop_horario || '19:00';
+  const modoTesteAberto = (map.drop_modo_teste_aberto ?? 'true') === 'true';
+
+  // Verifica janela semanal no fuso America/Bahia (UTC-3): do dia/hora do Drop (ex.: quinta 19h) até domingo 23:59
+  let abertoAgora = modoTesteAberto;
+  if (!modoTesteAberto) {
+    const agoraBr = new Date(Date.now() - 3 * 3600 * 1000);
+    const diaAtual = agoraBr.getUTCDay(); // 0=dom, 1=seg, ..., 4=qui, 5=sex, 6=sab
+    const horaAtualMin = agoraBr.getUTCHours() * 60 + agoraBr.getUTCMinutes();
+    const diaAlvo = DIAS_SEMANA_MAP[diaSemana] ?? 4;
+    const [hStr, mStr] = horario.split(':');
+    const horaAlvoMin = Number(hStr || 19) * 60 + Number(mStr || 0);
+    if (diaAtual === 0) {
+      abertoAgora = true; // domingo fica aberto até 23:59
+    } else if (diaAtual > diaAlvo) {
+      abertoAgora = true;
+    } else if (diaAtual === diaAlvo && horaAtualMin >= horaAlvoMin) {
+      abertoAgora = true;
+    }
+  }
+
+  return {
+    dia_semana: diaSemana,
+    horario,
+    modo_teste_aberto: modoTesteAberto,
+    aberto_agora: abertoAgora,
+  };
+}
 
 mobileRouter.get(
   '/ranking',
@@ -743,8 +805,17 @@ mobileRouter.get(
   wrap(async (req, res) => {
     const jog = await database.get('SELECT * FROM jogadores WHERE id = ?', [req.jogador.id]);
     const { mostra, rodada } = await getMostraERodadaAtiva(Number(jog?.cidade_id || 1));
+    const dropConfig = await getDropConfig();
     if (!mostra) {
-      res.json({ mostra: null, primeiro_colocado_pontos: 0, minha_pontuacao: 0, minha_posicao: null, premios: [] });
+      res.json({
+        mostra: null,
+        modelo_premiacao: 'clube_pontos_drop',
+        drop_config: dropConfig,
+        primeiro_colocado_pontos: 0,
+        minha_pontuacao: 0,
+        minha_posicao: null,
+        premios: [],
+      });
       return;
     }
 
@@ -767,7 +838,7 @@ mobileRouter.get(
        LEFT JOIN parceiros pa ON pa.id = pr.parceiro_id
        LEFT JOIN rodadas r ON r.id = pr.rodada_id
        WHERE pr.mostra_id = ?
-       ORDER BY COALESCE(r.numero, 999) ASC`,
+       ORDER BY COALESCE(r.numero, 999) ASC, pr.id DESC`,
       [mostra.id]
     );
 
@@ -784,16 +855,34 @@ mobileRouter.get(
     res.json({
       mostra: { id: Number(mostra.id), codigo: mostra.codigo, titulo: mostra.titulo },
       rodada: rodada ? { id: Number(rodada.id), codigo: rodada.codigo } : null,
+      modelo_premiacao: 'clube_pontos_drop',
+      drop_config: dropConfig,
       apenas_colecionador: Boolean(jog.apenas_colecionador),
       primeiro_colocado_pontos: primeiroPontos,
       minha_pontuacao: minhaPontuacao,
       minha_posicao: jog.apenas_colecionador ? null : minhaIdx >= 0 ? minhaIdx + 1 : rankingRows.length + 1,
-      premios: premios.map((p) => ({ ...p, id: Number(p.id), percentual_troca: Number(p.percentual_troca || 70) })),
+      premios: premios.map((p) => {
+        const custo = Number(p.custo_pontos ?? 300) || 300;
+        const estTotal = Number(p.estoque_total ?? 5) || 5;
+        const estDisp = Number(p.estoque_disponivel ?? estTotal);
+        const imediato = Boolean(p.resgate_imediato);
+        return {
+          ...p,
+          id: Number(p.id),
+          custo_pontos: custo,
+          estoque_total: estTotal,
+          estoque_disponivel: estDisp,
+          resgate_imediato: imediato,
+          liberado_agora: imediato || dropConfig.aberto_agora,
+          pode_resgatar: !jog.apenas_colecionador && (imediato || dropConfig.aberto_agora) && estDisp > 0 && minhaPontuacao >= custo,
+        };
+      }),
       meus_resgates: meusResgates,
     });
   })
 );
 
+// Caminho A — Clube de Pontos + Drop Cultural: debita preço fixo do prêmio com trava atômica de estoque
 mobileRouter.post(
   '/resgatar-premio',
   exigirJogador,
@@ -806,47 +895,77 @@ mobileRouter.post(
       return;
     }
     if (jog.apenas_colecionador) {
-      res.status(400).json({ erro: 'Desative o modo "Apenas Colecionador" no seu perfil para participar de prêmios.' });
+      res.status(400).json({ erro: 'Desative o modo "Apenas Colecionador" no seu perfil para resgatar recompensas culturais.' });
       return;
     }
 
+    const dropConfig = await getDropConfig();
+    if (!premio.resgate_imediato && !dropConfig.aberto_agora) {
+      res.status(400).json({
+        erro: `O Drop Cultural abre toda ${dropConfig.dia_semana}-feira às ${dropConfig.horario}. Continue acumulando pontos!`,
+      });
+      return;
+    }
+
+    const custoPontos = Number(premio.custo_pontos ?? 300) || 300;
     const saldoAtual = await getPontuacaoJogador(jog.email, Number(premio.mostra_id));
-    if (saldoAtual <= 0) {
-      res.status(400).json({ erro: 'Você ainda não possui pontuação acumulada nesta Mostra para trocar pelo prêmio.' });
+    if (saldoAtual < custoPontos) {
+      res.status(400).json({
+        erro: `Saldo insuficiente: este prêmio custa ${custoPontos} pontos e você possui ${saldoAtual} pts (faltam ${custoPontos - saldoAtual} pts).`,
+      });
       return;
     }
 
-    const perc = Number(premio.percentual_troca || 70);
-    const pontosTrocados = Math.round((saldoAtual * perc) / 100);
     const codigoVoucher = `ART-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
-    await withTransaction(async (tx) => {
-      await tx.run(
-        `INSERT INTO resgates_premios (jogador_id, mostra_id, premio_id, codigo_voucher, pontos_trocados, percentual_aplicado, status)
-         VALUES (?, ?, ?, ?, ?, ?, 'RESGATADO')`,
-        [jog.id, premio.mostra_id, premio.id, codigoVoucher, pontosTrocados, perc]
-      );
-      await tx.run(
-        `INSERT INTO extrato_pontuacao (mostra_id, rodada_id, usuario_nome, usuario_email, tipo_evento, referencia, pontos_delta, status, motivo)
-         VALUES (?, ?, ?, ?, 'RESGATE_PREMIO', ?, ?, 'VALIDO', ?)`,
-        [
-          premio.mostra_id,
-          premio.rodada_id,
-          jog.nome,
-          jog.email,
-          `Resgate: ${premio.nome} (Voucher ${codigoVoucher})`,
-          -pontosTrocados,
-          `Troca voluntária de ${perc}% dos pontos (permanece com ${100 - perc}% para continuar na Mostra)`,
-        ]
-      );
-    });
+    try {
+      const resultado = await withTransaction(async (tx) => {
+        // Trava atômica de estoque: impede duas pessoas resgatarem a última unidade ao mesmo tempo
+        const upd = await tx.run(
+          'UPDATE premios SET estoque_disponivel = estoque_disponivel - 1 WHERE id = ? AND estoque_disponivel > 0',
+          [premio.id]
+        );
+        if (upd.changes === 0) {
+          const err: any = new Error('Que pena! O estoque deste prêmio esgotou nesta rodada. Seus pontos permanecem intactos na carteira!');
+          err.status = 409;
+          throw err;
+        }
 
-    res.status(201).json({
-      codigo_voucher: codigoVoucher,
-      pontos_trocados: pontosTrocados,
-      saldo_restante: saldoAtual - pontosTrocados,
-      percentual_aplicado: perc,
-    });
+        await tx.run(
+          `INSERT INTO resgates_premios (jogador_id, mostra_id, premio_id, codigo_voucher, pontos_trocados, percentual_aplicado, status)
+           VALUES (?, ?, ?, ?, ?, 0, 'RESGATADO')`,
+          [jog.id, premio.mostra_id, premio.id, codigoVoucher, custoPontos]
+        );
+        await tx.run(
+          `INSERT INTO extrato_pontuacao (mostra_id, rodada_id, usuario_nome, usuario_email, tipo_evento, referencia, pontos_delta, status, motivo)
+           VALUES (?, ?, ?, ?, 'RESGATE_PREMIO', ?, ?, 'VALIDO', ?)`,
+          [
+            premio.mostra_id,
+            premio.rodada_id,
+            jog.nome,
+            jog.email,
+            `Resgate Drop Cultural: ${premio.nome} (Voucher ${codigoVoucher})`,
+            -custoPontos,
+            `Troca direta no Clube de Pontos (${custoPontos} pts fixos — saldo restante: ${saldoAtual - custoPontos} pts)`,
+          ]
+        );
+        const atualizado = await tx.get('SELECT estoque_disponivel FROM premios WHERE id = ?', [premio.id]);
+        return { estoque_restante: Number(atualizado?.estoque_disponivel ?? 0) };
+      });
+
+      res.status(201).json({
+        codigo_voucher: codigoVoucher,
+        pontos_trocados: custoPontos,
+        saldo_restante: saldoAtual - custoPontos,
+        estoque_restante: resultado.estoque_restante,
+      });
+    } catch (err: any) {
+      if (err?.status === 409) {
+        res.status(409).json({ erro: err.message });
+        return;
+      }
+      throw err;
+    }
   })
 );
 

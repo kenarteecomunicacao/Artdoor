@@ -197,17 +197,25 @@ publicoRouter.get(
   })
 );
 
-// 4. Vitrine pública de Prêmios da Mostra e Rodadas
+// 4. Vitrine pública de Prêmios da Mostra e Drop Cultural (Caminho A — Clube de Pontos)
 publicoRouter.get(
   '/premios',
   wrap(async (_req, res) => {
     const { mostra } = await getContextoAtivo();
+    const cfgRows = await database.all(
+      "SELECT chave, valor FROM configuracoes_sistema WHERE chave IN ('drop_dia_semana', 'drop_horario')"
+    );
+    const cfgMap = Object.fromEntries(cfgRows.map((c) => [c.chave, String(c.valor)]));
+    const dropConfig = {
+      dia_semana: cfgMap.drop_dia_semana || 'quinta',
+      horario: cfgMap.drop_horario || '19:00',
+    };
     if (!mostra) {
-      res.json({ mostra: null, premios: [] });
+      res.json({ mostra: null, drop_config: dropConfig, premios: [] });
       return;
     }
     const premios = await database.all(
-      `SELECT pr.id, pr.nome, pr.descricao, pr.percentual_troca,
+      `SELECT pr.id, pr.nome, pr.descricao, pr.custo_pontos, pr.estoque_total, pr.estoque_disponivel, pr.resgate_imediato,
               pa.nome AS parceiro_nome, tp.nome AS parceiro_tipo,
               r.codigo AS rodada_codigo, r.data_inicio, r.data_fim
        FROM premios pr
@@ -220,7 +228,18 @@ publicoRouter.get(
     );
     res.json({
       mostra: { codigo: mostra.codigo, titulo: mostra.titulo },
-      premios: premios.map((p) => ({ ...p, id: Number(p.id), percentual_troca: Number(p.percentual_troca || 70) })),
+      drop_config: dropConfig,
+      premios: premios.map((p) => {
+        const estTotal = Number(p.estoque_total ?? 5) || 5;
+        return {
+          ...p,
+          id: Number(p.id),
+          custo_pontos: Number(p.custo_pontos ?? 300) || 300,
+          estoque_total: estTotal,
+          estoque_disponivel: Number(p.estoque_disponivel ?? estTotal),
+          resgate_imediato: Boolean(p.resgate_imediato),
+        };
+      }),
     });
   })
 );
@@ -317,13 +336,22 @@ publicoRouter.get(
       return;
     }
 
-    // Registra visualização única do visitante (se houver visitante_id ou IP+UA)
-    const visitanteRaw = String(req.query.vid || `${req.ip || 'web'}-${req.headers['user-agent'] || ''}`);
-    const visitanteHash = crypto.createHash('sha256').update(visitanteRaw).digest('hex').slice(0, 16);
+    // Antifraude: 1 clique pontuável por dispositivo (combinando ID persistente vid + IP/User-Agent)
+    const ipUaRaw = `${req.ip || 'web'}|${req.headers['user-agent'] || ''}`;
+    const vidRaw = String(req.query.vid || '').trim();
+    const ipUaHash = crypto.createHash('sha256').update(ipUaRaw).digest('hex').slice(0, 16);
+    const deviceHash = vidRaw ? crypto.createHash('sha256').update(vidRaw).digest('hex').slice(0, 16) : ipUaHash;
 
+    // Bloqueia se este mesmo dispositivo (por vid OU por IP+UA) já pontuou nesta obra para este jogador
     const repetido = await database.get(
-      'SELECT id FROM cliques_links WHERE link_id = ? AND visitante_hash = ? AND valido = ?',
-      [link.id, visitanteHash, boolVal(true)]
+      `SELECT cl.id
+       FROM cliques_links cl
+       JOIN links_rastreaveis l2 ON l2.id = cl.link_id
+       WHERE l2.jogador_id = ? AND l2.obra_id = ?
+         AND cl.visitante_hash IN (?, ?)
+         AND cl.valido = ?
+       LIMIT 1`,
+      [link.jogador_id, link.obra_id, deviceHash, ipUaHash, boolVal(true)]
     );
 
     let cliqueRegistrado = false;
@@ -344,8 +372,15 @@ publicoRouter.get(
         await withTransaction(async (tx) => {
           await tx.run(
             'INSERT INTO cliques_links (link_id, visitante_hash, eh_proprio_jogador, valido, pontos_gerados, motivo) VALUES (?, ?, ?, ?, ?, ?)',
-            [link.id, visitanteHash, boolVal(false), boolVal(true), pontos, motivo]
+            [link.id, deviceHash, boolVal(false), boolVal(true), pontos, motivo]
           );
+          // Registra também o hash IP+UA como marcador de dispositivo se diferente do vid (impede burlar via aba anônima!)
+          if (ipUaHash !== deviceHash) {
+            await tx.run(
+              'INSERT INTO cliques_links (link_id, visitante_hash, eh_proprio_jogador, valido, pontos_gerados, motivo) VALUES (?, ?, ?, ?, 0, ?)',
+              [link.id, ipUaHash, boolVal(false), boolVal(true), 'Impressão digital IP+Dispositivo vinculada ao clique válido']
+            );
+          }
           await tx.run('UPDATE links_rastreaveis SET total_cliques_validos = total_cliques_validos + 1 WHERE id = ?', [link.id]);
           if (pontos > 0) {
             await tx.run(

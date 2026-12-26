@@ -450,6 +450,10 @@ export function initDatabase() {
   ensureCol('parceiros', 'cnae_principal', "TEXT DEFAULT ''");
   ensureCol('parceiros', 'cnaes_secundarios_json', "TEXT DEFAULT '[]'");
   ensureCol('parceiros', 'endereco_completo', "TEXT DEFAULT ''");
+  ensureCol('premios', 'custo_pontos', 'INTEGER NOT NULL DEFAULT 300');
+  ensureCol('premios', 'estoque_total', 'INTEGER NOT NULL DEFAULT 5');
+  ensureCol('premios', 'estoque_disponivel', 'INTEGER NOT NULL DEFAULT 5');
+  ensureCol('premios', 'resgate_imediato', 'INTEGER NOT NULL DEFAULT 0');
   // Preenche data de distribuição para cidades que já possuem grupos criados
   db.exec(`
     UPDATE cidades
@@ -485,6 +489,9 @@ function seedDefaults() {
     ['desconto_mostra_completa', '20', 'Desconto (%) para contratação da Mostra completa (13 rodadas)'],
     ['cota_pontos_por_premio_parceiro', '10', 'Quantidade de pontos de contrapartida por produto cultural de parceiro'],
     ['percentual_max_parceiros_cidade', '10', 'Percentual máximo (%) dos pontos da cidade destinado a parceiros culturais (permuta)'],
+    ['drop_dia_semana', 'quinta', 'Dia da semana em que abre o Drop Cultural da Vitrine de Prêmios'],
+    ['drop_horario', '19:00', 'Horário (Brasília) de abertura do Drop Cultural semanal'],
+    ['drop_modo_teste_aberto', 'true', 'Mantém a vitrine do Drop aberta para testes locais (desativar em produção)'],
     ['trocas_repetidas_habilitado', 'false', 'Feature flag: sistema de troca de figurinhas repetidas (desligado na Fase 1)'],
   ];
   const insertCfg = db.prepare(

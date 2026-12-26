@@ -1341,6 +1341,9 @@ app.post(
       nome,
       descricao = '',
       percentual_troca = 70,
+      custo_pontos = 300,
+      estoque_total = 5,
+      resgate_imediato = false,
       anuncio_url = '',
       pontos_alocados = [],
     } = req.body ?? {};
@@ -1350,10 +1353,13 @@ app.post(
       return;
     }
 
+    const custoNorm = Math.max(10, Number(custo_pontos || 300));
+    const estoqueNorm = Math.max(1, Number(estoque_total || 5));
+
     const premioId = await withTransaction(async (tx) => {
       const info = await tx.run(
-        `INSERT INTO premios (mostra_id, rodada_id, parceiro_id, nome, descricao, percentual_troca, anuncio_url, pontos_alocados_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO premios (mostra_id, rodada_id, parceiro_id, nome, descricao, percentual_troca, custo_pontos, estoque_total, estoque_disponivel, resgate_imediato, anuncio_url, pontos_alocados_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           mostraId,
           rodada_id ? Number(rodada_id) : null,
@@ -1361,6 +1367,10 @@ app.post(
           String(nome).trim(),
           String(descricao).trim(),
           Number(percentual_troca),
+          custoNorm,
+          estoqueNorm,
+          estoqueNorm,
+          boolVal(resgate_imediato),
           String(anuncio_url).trim(),
           JSON.stringify(pontos_alocados),
         ]

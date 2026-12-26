@@ -79,32 +79,42 @@ export const RegulamentoSection: React.FC = () => {
         </h3>
         <ul className="list-disc pl-5 space-y-2">
           <li>
-            <strong>Compartilhamento via Link Rastreável (2× no 1º clique):</strong> Ao compartilhar uma obra do álbum
-            (vídeo dupla face + link único), a <strong>primeira visualização única válida</strong> de outro visitante gera{' '}
-            <strong>pontuação em dobro (2×)</strong>; visualizações únicas seguintes pontuam normalmente até o limite por
-            obra. Auto-cliques e cliques repetidos do mesmo dispositivo são bloqueados automaticamente pelo antifraude.
+            <strong>Compartilhamento via Link Rastreável (2× no 1º clique • 1 clique por dispositivo):</strong> Ao
+            compartilhar uma obra do álbum (vídeo dupla face + link único), a{' '}
+            <strong>primeira visualização única válida</strong> de outro dispositivo gera{' '}
+            <strong>pontuação em dobro (2×)</strong>; visualizações únicas de outros dispositivos seguintes pontuam
+            normalmente até o limite por obra. Auto-cliques e múltiplos cliques vindos de um mesmo dispositivo na mesma
+            obra são bloqueados automaticamente pelo antifraude.
           </li>
           <li>
-            <strong>Extrato Auditável (<em>Ledger</em>):</strong> Toda pontuação creditada, trocada ou barrada por antifraude fica
-            registrada de forma imutável e visível na tela <strong>Meu Extrato</strong> do aplicativo.
+            <strong>Extrato Auditável (<em>Ledger</em>):</strong> Toda pontuação creditada, trocada na vitrine ou barrada
+            por antifraude fica registrada de forma imutável e visível na tela <strong>Meu Extrato</strong> do aplicativo.
           </li>
           <li>
-            <strong>Prêmios Semanais (Divulgação até Quinta-feira e Troca Voluntária):</strong> Os produtos culturais da
-            rodada vigente são divulgados <strong>até quinta-feira</strong> (podendo ser anunciados antes, a critério da
-            KEN). Ao final da rodada, o líder pode aceitar o produto cultural disponível trocando{' '}
-            <strong>70% da pontuação acumulada</strong> (percentual editável por prêmio/rodada, permanecendo com 30%) ou
-            recusar dentro do prazo para preservar 100% dos pontos visando a Mostra (passando a oferta ao colocado seguinte).
+            <strong>Clube de Pontos & Drop Cultural Semanal (toda quinta-feira às 19h):</strong> Os produtos culturais
+            (ingressos de teatro, cinema, shows, vouchers de livros, assinaturas mensais de plataformas culturais) ficam
+            disponíveis na <strong>Vitrine do Drop Cultural</strong> com <strong>custo fixo em pontos</strong> e{' '}
+            <strong>estoque real visível</strong>. De segunda a quinta (antes das 19h), a vitrine fica em prévia para que
+            todos acumulem pontos; a partir de quinta às 19h até domingo (ou até esgotar o estoque), qualquer usuário com
+            saldo suficiente pode resgatar por <strong>ordem de resgate</strong>, debitando{' '}
+            <strong>apenas o valor fixo do prêmio</strong> (mantendo o restante da carteira intacto). Caso o estoque se
+            esgote, nenhum ponto é debitado.
           </li>
           <li>
-            <strong>Prêmio Surpresa da Mostra (13ª Rodada — Cumulativo):</strong> O prêmio principal da Mostra permanece em
-            sigilo durante a disputa e é revelado apenas na <strong>derradeira (13ª) rodada</strong>, sendo concedido de
-            forma <strong>cumulativa</strong> ao prêmio da rodada final — compondo o elemento estratégico de risco e
-            escolha do jogo.
+            <strong>Lançamento Especial de Encerramento da Mostra (13ª Rodada):</strong> Na 13ª e última rodada de cada
+            Mostra, a vitrine disponibiliza recompensas culturais especiais de maior valor com pontuação e estoque
+            claramente divulgados na abertura da 13ª rodada, recompensando quem planejou e economizou pontos ao longo do
+            trimestre.
           </li>
           <li>
-            <strong>Virada de Mostra:</strong> Ao final das 13 rodadas, a pontuação do ranking é <strong>zerada</strong>{' '}
-            para que todos iniciem a nova Mostra em igualdade de condições. Os álbuns coletados e conquistas permanecem
-            salvos permanentemente no perfil do jogador.
+            <strong>Ranking Honorífico (Hall de Colecionadores):</strong> O placar exibido no aplicativo e neste site tem
+            caráter exclusivamente social e honorífico (reconhecimento da comunidade cultural), não condicionando a
+            entrega de prêmios à 1ª posição e inexistindo sorteio.
+          </li>
+          <li>
+            <strong>Validade dos Pontos na Virada de Mostra:</strong> Ao final das 13 rodadas, o saldo de pontos da Mostra
+            encerrada <strong>expira (zera)</strong> para início equitativo da nova Mostra. Os álbuns coletados, Obras
+            Bônus desbloqueadas e conquistas permanecem salvos permanentemente no perfil do jogador.
           </li>
           <li>
             <strong>Alterações na Tabela de Pontuação:</strong> Eventuais ajustes nos valores de pontuação pela KEN entram

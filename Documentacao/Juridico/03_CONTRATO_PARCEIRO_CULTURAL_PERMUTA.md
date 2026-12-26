@@ -16,7 +16,7 @@ celebram o presente **Contrato de Parceria Cultural e Permuta**, que se regerá 
 ---
 
 ## CLÁUSULA 2ª — DO OBJETO
-2.1. O presente instrumento estabelece relação comercial de **PERMUTA CULTURAL** (sem desembolso financeiro direto entre as partes), consistente na disponibilização de **produtos culturais** pelo **PARCEIRO**, destinados à premiação dos usuários melhor classificados no ranking do aplicativo **ARTDOOR** na cidade pactuada, tendo como contrapartida a cessão de espaço publicitário georreferenciado no verso das cartas digitais da plataforma.
+2.1. O presente instrumento estabelece relação comercial de **PERMUTA CULTURAL** (sem desembolso financeiro direto entre as partes), consistente na disponibilização de **produtos culturais** pelo **PARCEIRO**, destinados à troca direta pelos usuários do aplicativo **ARTDOOR** na **Vitrine do Drop Cultural (Clube de Pontos)** da cidade pactuada, mediante custo fixo em pontos e estoque limitado, tendo como contrapartida a cessão de espaço publicitário georreferenciado no verso das cartas digitais da plataforma.
 
 2.2. A participação do **PARCEIRO** está condicionada à manutenção de **CNPJ em situação cadastral ATIVA** perante a Receita Federal, verificada automaticamente no **Portal do Parceiro Cultural**.
 
@@ -29,8 +29,9 @@ Para os fins deste instrumento, considera-se:
 - **c) Produto Cultural (Prêmio):** acesso físico ou digital a bens e experiências artísticas/culturais sob responsabilidade legal do PARCEIRO, incluindo, exemplificativamente: **par de ingressos** para teatro, cinema, circo, espetáculos de dança ou shows musicais; **voucher para retirada de livros de literatura**; **assinaturas mensais de plataformas culturais/streaming** (como Spotify, Prime Video ou equivalentes); ingressos de museus/exposições e demais suportes artísticos previamente aprovados pela ADMINISTRADORA;
 - **d) Rodada:** período semanal fixo, iniciado na **segunda-feira** e encerrado no **domingo**;
 - **e) Mostra (Curadoria):** ciclo trimestral composto por **13 (treze) rodadas semanais**;
-- **f) Ranking:** listagem classificatória dos usuários participantes na cidade, divulgada de forma **mascarada** (em conformidade com a LGPD, sem exposição de CPF) no site `https://www.artdoor.com.br`;
-- **g) Voucher:** código digital único e intransferível (ex.: `ART-XXXXXX`) gerado automaticamente pelo aplicativo ARTDOOR ao ganhador que resgatar o produto cultural, a ser conferido e baixado pelo PARCEIRO no Portal do Parceiro Cultural.
+- **f) Ranking Honorífico (Hall de Colecionadores):** placar social e honorífico de engajamento cultural dos usuários na cidade, divulgado de forma **mascarada** (em conformidade com a LGPD, sem exposição de CPF) no site `https://www.artdoor.com.br`, sem vincular a entrega de recompensas à 1ª posição;
+- **g) Vitrine do Drop Cultural:** catálogo semanal (padrão de abertura às quintas-feiras, às 19h) onde os produtos culturais do PARCEIRO ficam disponíveis para troca direta por pontuação fixa e ordem de resgate, até o esgotamento do estoque informado;
+- **h) Voucher:** código digital único e intransferível (ex.: `ART-XXXXXX`) gerado automaticamente pelo aplicativo ARTDOOR ao usuário que resgatar o produto cultural, a ser conferido e baixado pelo PARCEIRO no Portal do Parceiro Cultural.
 
 ---
 

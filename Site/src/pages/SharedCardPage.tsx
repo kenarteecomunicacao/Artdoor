@@ -16,7 +16,13 @@ export const SharedCardPage: React.FC<SharedCardPageProps> = ({ codigo, onVoltar
     async function load() {
       setLoading(true);
       try {
-        const res = await fetch(`/api/publico/o/${encodeURIComponent(codigo)}`);
+        // ID anônimo persistente por dispositivo (LGPD: hash irreversível no servidor, limita a 1 clique pontuável por dispositivo)
+        let vid = localStorage.getItem('artdoor_vid');
+        if (!vid) {
+          vid = `dev_${Math.random().toString(36).slice(2)}_${Date.now().toString(36)}`;
+          localStorage.setItem('artdoor_vid', vid);
+        }
+        const res = await fetch(`/api/publico/o/${encodeURIComponent(codigo)}?vid=${encodeURIComponent(vid)}`);
         const json = await res.json();
         if (!res.ok) throw new Error(json.erro || 'Obra não encontrada.');
         setDados(json);

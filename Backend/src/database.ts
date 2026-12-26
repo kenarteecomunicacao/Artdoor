@@ -71,11 +71,19 @@ export async function initAppDatabase(): Promise<void> {
         ['Camila Souza', 'jogador@artdoor.com.br', hash, cidadeId, '25-34', 'Barra']
       );
     }
-    // Garante configurações globais de permuta cultural no Supabase
+    // Colunas Caminho A (Clube de Pontos + Drop Cultural + Estoque) em premios
+    await pool.query(`ALTER TABLE premios ADD COLUMN IF NOT EXISTS custo_pontos INTEGER NOT NULL DEFAULT 300`);
+    await pool.query(`ALTER TABLE premios ADD COLUMN IF NOT EXISTS estoque_total INTEGER NOT NULL DEFAULT 5`);
+    await pool.query(`ALTER TABLE premios ADD COLUMN IF NOT EXISTS estoque_disponivel INTEGER NOT NULL DEFAULT 5`);
+    await pool.query(`ALTER TABLE premios ADD COLUMN IF NOT EXISTS resgate_imediato BOOLEAN NOT NULL DEFAULT FALSE`);
+    // Garante configurações globais de permuta cultural e Drop Cultural no Supabase
     await pool.query(
       `INSERT INTO configuracoes_sistema (chave, valor, descricao) VALUES
        ('cota_pontos_por_premio_parceiro', '10', 'Quantidade de pontos de contrapartida por produto cultural de parceiro'),
-       ('percentual_max_parceiros_cidade', '10', 'Percentual máximo (%) dos pontos da cidade destinado a parceiros culturais (permuta)')
+       ('percentual_max_parceiros_cidade', '10', 'Percentual máximo (%) dos pontos da cidade destinado a parceiros culturais (permuta)'),
+       ('drop_dia_semana', 'quinta', 'Dia da semana em que abre o Drop Cultural da Vitrine de Prêmios'),
+       ('drop_horario', '19:00', 'Horário (Brasília) de abertura do Drop Cultural semanal'),
+       ('drop_modo_teste_aberto', 'true', 'Mantém a vitrine do Drop aberta para testes locais (desativar em produção)')
        ON CONFLICT (chave) DO NOTHING`
     );
     // Garante conta demo de Agência no Admin Anunciantes + conta demo do Teatro Castro Alves no Admin Parceiros

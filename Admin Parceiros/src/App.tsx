@@ -74,12 +74,13 @@ export const App: React.FC = () => {
   const [codigoInput, setCodigoInput] = useState('');
   const [voucherResult, setVoucherResult] = useState<any>(null);
 
-  // Formulário unificado de Prêmio Cultural + Sorteio Aleatório de Pontos
+  // Formulário unificado de Prêmio Cultural + Sorteio Aleatório de Pontos (Caminho A — Clube de Pontos)
   const [rodadaSel, setRodadaSel] = useState<number>(0);
   const [novoPremio, setNovoPremio] = useState({
     nome: '',
     descricao: '',
-    percentual_troca: 70,
+    custo_pontos: 300,
+    estoque_total: 3,
     anuncio_titulo: '',
     criativo_url: '',
     cta_url: 'https://www.artdoor.com.br',
@@ -223,7 +224,8 @@ export const App: React.FC = () => {
           rodada_id: rodadaSel,
           nome: novoPremio.nome,
           descricao: novoPremio.descricao,
-          percentual_troca: novoPremio.percentual_troca,
+          custo_pontos: novoPremio.custo_pontos,
+          estoque_total: novoPremio.estoque_total,
           anuncio_titulo: novoPremio.anuncio_titulo || `${resumo?.parceiro?.nome || parceiro.nome} — ${novoPremio.nome}`,
           criativo_url: novoPremio.criativo_url,
           cta_url: novoPremio.cta_url,
@@ -242,7 +244,8 @@ export const App: React.FC = () => {
       setNovoPremio({
         nome: '',
         descricao: '',
-        percentual_troca: 70,
+        custo_pontos: 300,
+        estoque_total: 3,
         anuncio_titulo: '',
         criativo_url: '',
         cta_url: 'https://www.artdoor.com.br',
@@ -790,7 +793,7 @@ export const App: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-600 mb-1">Rodada da Mostra *</label>
                     <select
@@ -807,14 +810,26 @@ export const App: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">Troca de pontos pelo jogador (%)</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Custo no Drop (pontos)</label>
                     <input
                       type="number"
                       min={10}
-                      max={100}
-                      value={novoPremio.percentual_troca}
-                      onChange={(e) => setNovoPremio({ ...novoPremio, percentual_troca: Number(e.target.value) })}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                      max={10000}
+                      step={10}
+                      value={novoPremio.custo_pontos}
+                      onChange={(e) => setNovoPremio({ ...novoPremio, custo_pontos: Math.max(10, Number(e.target.value)) })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Estoque (unid. / pares)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={novoPremio.estoque_total}
+                      onChange={(e) => setNovoPremio({ ...novoPremio, estoque_total: Math.max(1, Number(e.target.value)) })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono font-bold"
                     />
                   </div>
                 </div>

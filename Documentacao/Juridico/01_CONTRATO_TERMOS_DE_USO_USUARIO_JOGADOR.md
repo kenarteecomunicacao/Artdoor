@@ -47,16 +47,20 @@ Ao criar uma conta, acessar ou utilizar o aplicativo móvel **ARTDOOR** (Android
 
 ---
 
-## CLÁUSULA 5ª — PONTUAÇÃO AUDITÁVEL (EXTRATO), PRÊMIOS E VOUCHERS
-5.1. As regras detalhadas de Mostras (13 rodadas), coleta com intervalo mínimo (*cooldown*), desbloqueio automático da **Obra Bônus**, compartilhamento por link rastreável (com pontuação em dobro no 1º clique único válido), Quizzes e Pesquisas constam do **Regulamento Oficial do ARTDOOR**.
+## CLÁUSULA 5ª — CLUBE DE PONTOS, DROP CULTURAL, EXTRATO AUDITÁVEL, RANKING HONORÍFICO E VOUCHERS
+5.1. O sistema de recompensas do ARTDOOR opera no modelo de **Clube de Pontos / Fidelidade Cultural** (sem sorteio, sem álea e sem vinculação da entrega de prêmios à 1ª posição de ranking). As regras detalhadas de Mostras (13 rodadas), coleta com *cooldown*, Obra Bônus, compartilhamento por link rastreável (com **limite antifraude de 1 clique pontuável por dispositivo em cada obra** e bônus 2× no 1º clique único válido), Quizzes e Pesquisas constam do **Regulamento Oficial do ARTDOOR**.
 
-5.2. Toda movimentação de pontos — créditos válidos, débitos de resgate de prêmios e eventuais bloqueios antifraude — fica registrada de forma imutável no sistema e pode ser consultada pelo USUÁRIO em tempo real na tela **"Meu Extrato"**.
+5.2. Toda movimentação de pontos — créditos válidos, débitos de resgate na vitrine e bloqueios antifraude — fica registrada de forma imutável e pode ser consultada pelo USUÁRIO em tempo real na tela **"Meu Extrato"**.
 
-5.3. O resgate de prêmios semanais é **voluntário**: ao aceitar o prêmio dentro do prazo estipulado (padrão de 24 horas), o USUÁRIO concorda expressamente com o abatimento do percentual de pontuação aplicável (padrão de 70% dos pontos acumulados), mantendo o saldo remanescente (30%). Caso recuse ou deixe expirar o prazo, mantém 100% da pontuação e a oferta passa ao colocado subsequente.
+5.3. **Vitrine do Drop Cultural (Custo Fixo e Estoque em Tempo Real):** os produtos culturais disponibilizados pelos Parceiros são exibidos na Vitrine do aplicativo com **custo fixo em pontos** e **quantidade de estoque visível em tempo real**, liberados semanalmente no **Drop Cultural** (padrão: **toda quinta-feira às 19h**, configurável pela KEN). O resgate ocorre por **ordem de solicitação** entre os usuários que possuam saldo suficiente:
+- a) confirmado o resgate, o sistema debita **exclusivamente o valor fixo em pontos daquele produto** (preservando integralmente o restante do saldo na carteira do USUÁRIO) e reduz automaticamente 1 (uma) unidade do estoque com trava atômica;
+- b) caso o estoque do produto se esgote antes da conclusão do resgate, **nenhum ponto é debitado**, permanecendo o saldo intacto para troca por outros produtos disponíveis ou em aberturas futuras do Drop Cultural.
 
-5.4. O resgate gera um **código único de voucher** (ex.: `ART-XXXXXX`), pessoal e intransferível, que deve ser apresentado ao **Parceiro Cultural** responsável para validação e baixa definitiva no momento da retirada/fruição do prêmio. A **KEN** atua como administradora da plataforma e intermediadora da premiação cultural, sendo o Parceiro Cultural responsável pela prestação do evento/produto nos termos descritos na oferta, sem prejuízo da mediação da KEN junto ao parceiro em caso de eventual cancelamento por força maior.
+5.4. **Ranking Honorífico (Hall de Colecionadores):** o placar exibido no aplicativo e no site (em formato mascarado, sem CPF) possui finalidade exclusivamente **social e honorífica** (reconhecimento da comunidade de colecionadores), não sendo critério eliminatório ou condicionante para o resgate de produtos culturais.
 
-5.5. Ao término de cada **Mostra (13 rodadas)**, a pontuação do ranking é zerada para início equitativo da Mostra seguinte, permanecendo preservados na conta do USUÁRIO os seus álbuns colecionados e histórico de conquistas.
+5.5. O resgate gera um **código único de voucher** (ex.: `ART-XXXXXX`), pessoal e intransferível, que deve ser apresentado ao **Parceiro Cultural** responsável para validação e baixa definitiva no momento da retirada/fruição do produto. A **KEN** atua como administradora da plataforma e intermediadora cultural, sendo o Parceiro Cultural responsável pela prestação do evento/produto nos termos descritos na oferta, sem prejuízo da mediação da KEN junto ao parceiro em caso de eventual cancelamento por força maior.
+
+5.6. **Validade dos Pontos na Virada de Mostra:** os pontos acumulados em uma Mostra possuem validade vinculada às **13 (treze) rodadas** daquela Mostra, expirando (zerando) automaticamente ao seu encerramento para início equitativo da Mostra seguinte. Os **álbuns colecionados, Obras Bônus e histórico de conquistas** permanecem salvos permanentemente na conta do USUÁRIO.
 
 ---
 

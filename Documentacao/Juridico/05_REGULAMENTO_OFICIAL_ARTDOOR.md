@@ -53,9 +53,10 @@ Para os efeitos deste Regulamento, entende-se por:
 - **a) Coleta de obra inédita no Ponto de Arte:** 10 pontos *(1× por obra)*;
 - **b) Completar página do artista (desbloqueio automático da 5ª Obra Bônus):** 15 pontos *(1× por artista)*;
 - **c) Completar álbum integral da Mostra:** 100 pontos *(1× por Mostra)*;
-- **d) Compartilhamento via Link Rastreável (Visualização Única Válida):**
-  - **1º clique único válido** no link rastreável da obra (ou da Obra Bônus / divulgação do ARTDOOR): **pontuação em DOBRO (2×)** — recompensando o compartilhamento confirmado e o primeiro acesso qualificado (ex.: 30 pts em obra regular / 40 pts em Obra Bônus);
-  - **Cliques únicos válidos subsequentes** no mesmo link (até o teto configurado por obra, padrão 10 cliques): **pontuação normal (1×)** (ex.: 15 pts em obra regular / 20 pts em Obra Bônus);
+- **d) Compartilhamento via Link Rastreável (Visualização Única Válida — Limite de 1 Clique por Dispositivo):**
+  - **1º clique único válido** no link rastreável da obra (ou da Obra Bônus / divulgação do ARTDOOR), oriundo de outro dispositivo: **pontuação em DOBRO (2×)** — recompensando o compartilhamento confirmado e o primeiro acesso qualificado (ex.: 30 pts em obra regular / 40 pts em Obra Bônus);
+  - **Cliques únicos válidos subsequentes** oriundos de **dispositivos distintos** (até o teto configurado por obra, padrão 10 dispositivos): **pontuação normal (1×)** (ex.: 15 pts em obra regular / 20 pts em Obra Bônus);
+  - **Proteção Antifraude de 1 Clique por Dispositivo:** cada dispositivo visitante (identificado por hash criptográfico irreversível de ID local + IP/navegador, em conformidade com a LGPD) **pontua no máximo 1 (uma) única vez por obra para o mesmo jogador**. Cliques repetidos do mesmo aparelho abrem a carta normalmente, mas são bloqueados para fins de pontuação (0 pts).
 - **e) Download e cadastro de novo jogador via Link Rastreável:** 40 pontos;
 - **f) Participação em Quiz eventual sobre artes:** 20 pontos *(pontua pela participação, independentemente dos acertos)*;
 - **g) Resposta voluntária a Pesquisa não-identificável de perfil de ponto:** 120 pontos.
@@ -68,25 +69,29 @@ Para os efeitos deste Regulamento, entende-se por:
 
 ---
 
-## CAPÍTULO V — RANKING, PRÊMIOS SEMANAIS (TROCA VOLUNTÁRIA) E PRÊMIO SURPRESA DA MOSTRA
-**Art. 9º (Divulgação do Ranking em Conformidade com a LGPD):**
-- No **App Mobile**, o jogador visualiza sua pontuação acumulada e a pontuação do 1º colocado da cidade;
-- No **Site Público** (`www.artdoor.com.br`), o ranking e a lista de ganhadores exibem apenas dados **mascarados** (primeiro nome + inicial do sobrenome e e-mail parcialmente ocultado, **jamais exibindo CPF**).
+## CAPÍTULO V — CLUBE DE PONTOS, DROP CULTURAL SEMANAL, LANÇAMENTO DA 13ª RODADA E RANKING HONORÍFICO
+**Art. 9º (Natureza de Clube de Pontos / Fidelidade Cultural — Sem Sorteio e Sem Concurso Excludente):**
+- I — O ARTDOOR opera sob o modelo de **Clube de Pontos / Programa de Fidelidade Cultural**, no qual o usuário acumula pontos por meio de ações válidas e os **troca diretamente** por produtos culturais disponíveis em estoque na Vitrine do aplicativo, mediante **custo fixo em pontos previamente informado**;
+- II — **Inexiste sorteio, álea ou vinculação da entrega de prêmios à 1ª posição de ranking**, razão pela qual a mecânica rege-se pela transparência do Código de Defesa do Consumidor (Lei nº 8.078/1990) e pela LGPD, afastando a incidência de modalidades sujeitas à autorização da Lei nº 5.768/1971.
 
-**Art. 10º (Prêmios Semanais — Divulgação até Quinta-Feira e Troca Voluntária de 70%):**
-- I — Os prêmios disponíveis para cada rodada semanal serão divulgados pela KEN no aplicativo e no site **até a quinta-feira da rodada vigente** (podendo ser anunciados antecipadamente na segunda, terça ou quarta-feira);
-- II — Encerrada a rodada no domingo, o 1º colocado elegível no ranking recebe a oferta de resgate do prêmio semanal, com **prazo padrão de 24 (vinte e quatro) horas** para decisão:
-  - **a) Se ACEITAR o prêmio:** o jogador recebe imediatamente o **código único de voucher** (`ART-XXXXXX`) e **troca 70% (setenta por cento) de sua pontuação acumulada** pelo prêmio *(percentual padrão configurável no Admin ArtDoor, mantendo os 30% restantes para seguir jogando)*;
-  - **b) Se RECUSAR ou deixar expirar o prazo de 24h:** o jogador **mantém 100% de sua pontuação** (estratégia visando rodadas futuras ou o prêmio da Mostra), e a oferta do prêmio semanal passa automaticamente para o próximo colocado na fila do ranking (2º, 3º e assim sucessivamente).
+**Art. 10º (Vitrine do Drop Cultural — Abertura Semanal às Quintas-Feiras às 19h):**
+- I — Os produtos culturais da rodada (ingressos de teatro, cinema, shows, vouchers de livros, assinaturas mensais de plataformas culturais/streaming etc.) são exibidos na **Vitrine do Drop Cultural** desde o início da semana em **modo Prévia**, informando de forma clara e transparente o **custo fixo em pontos** e a **quantidade exata de unidades em estoque**;
+- II — O resgate é liberado semanalmente no **Drop Cultural**, por padrão **toda quinta-feira às 19h (horário de Brasília)** *(dia e horário configuráveis pela KEN no Admin ArtDoor, podendo determinados itens digitais sem data de evento contar com resgate imediato)*, permanecendo aberto até domingo às 23h59 ou até o esgotamento do estoque;
+- III — **Critério Objetivo de Distribuição (Ordem de Resgate com Estoque Atômico):** qualquer usuário elegível (fora do Modo Apenas Colecionador) que possuir saldo igual ou superior ao custo em pontos do item pode clicar em **Resgatar** a partir da abertura do Drop, por ordem de solicitação enquanto houver unidades em estoque:
+  - **a) Ao confirmar o resgate:** o sistema debita **exclusivamente o valor fixo em pontos daquele produto** (mantendo o saldo restante intacto na carteira do usuário), reduz 1 unidade do estoque mediante trava atômica de banco de dados e emite imediatamente o **código único de voucher** (`ART-XXXXXX`);
+  - **b) Em caso de estoque esgotado:** o botão exibe *"Esgotado nesta rodada"* e **nenhum ponto é debitado**, permanecendo o saldo integralmente disponível para resgate de outros produtos culturais ou para os próximos Drops da Mostra.
 
-**Art. 11º (Prêmio Surpresa da Mostra — 13ª Rodada Cumulativa):**
-- I — Além dos prêmios semanais, cada Mostra conta com um **Prêmio Surpresa da Mostra**, mantido em sigilo durante as 12 primeiras rodadas e **revelado oficialmente apenas na derradeira (13ª) rodada**;
-- II — O Prêmio Surpresa da Mostra é concedido ao vencedor da classificação final da Mostra de forma **cumulativa** ao prêmio da 13ª rodada, constituindo elemento estratégico de risco e emoção do jogo;
-- III — *(Nota de conformidade jurídica pré-lançamento: a operacionalização definitiva desta cláusula observará eventuais requisitos regulatórios aplicáveis da SPA/MF — Lei nº 5.768/71 — e do Código de Defesa do Consumidor).*
+**Art. 11º (Lançamento Especial de Encerramento da Mostra — 13ª Rodada):**
+- Na derradeira (**13ª**) rodada de cada Mostra, a Vitrine do Drop Cultural disponibiliza **Recompensas Culturais Especiais de Encerramento** com custo em pontos e quantidade em estoque divulgados previamente na abertura da 13ª rodada, permitindo que os jogadores escolham estrategicamente entre trocar seus pontos ao longo das semanas ou economizar saldo para o lançamento de encerramento da Mostra.
 
-**Art. 12º (Virada de Mostra):** Encerradas as 13 rodadas de uma Mostra, **a pontuação do ranking é zerada** para colocar todos os jogadores em igualdade de condições na Mostra seguinte. **Os álbuns colecionados, as Obras Bônus desbloqueadas e o histórico de conquistas permanecem salvos permanentemente** na conta do jogador.
+**Art. 12º (Ranking Honorífico — Hall de Colecionadores — LGPD):**
+- I — O aplicativo e o site `www.artdoor.com.br` exibem o **Hall de Colecionadores (Ranking Honorífico)** da cidade, com função exclusivamente social, recreativa e de reconhecimento cultural (medalhas e posições de destaque), **sem condicionar o direito de resgate de produtos culturais à colocação no placar**;
+- II — No Site Público, o Ranking Honorífico e o histórico de resgates exibem apenas dados **mascarados** (primeiro nome + inicial do sobrenome e e-mail parcialmente ocultado, **jamais exibindo CPF**). Usuários no Modo "Apenas Colecionador" não aparecem no ranking.
 
-**Art. 13º (Resgate e Validação do Voucher):** O código de voucher emitido no resgate é pessoal e intransferível, devendo ser apresentado ao Parceiro Cultural responsável dentro do prazo de validade informado, que fará a conferência e baixa definitiva na plataforma (`UTILIZADO`), bloqueando qualquer tentativa de uso duplicado.
+**Art. 13º (Validade dos Pontos na Virada de Mostra):**
+- Os pontos acumulados em uma Mostra têm **prazo de validade equivalente às 13 (treze) rodadas daquela Mostra**, expirando (zerando) automaticamente ao encerramento da 13ª rodada para início equitativo da Mostra seguinte. **Os álbuns colecionados, as Obras Bônus desbloqueadas e o histórico de conquistas permanecem salvos permanentemente** na conta do jogador.
+
+**Art. 14º (Resgate e Validação do Voucher):** O código de voucher emitido no resgate é pessoal e intransferível, devendo ser apresentado ao Parceiro Cultural responsável dentro do prazo de validade informado, que fará a conferência e baixa definitiva na plataforma (`UTILIZADO`), bloqueando qualquer tentativa de uso duplicado.
 
 ---
 

@@ -210,17 +210,20 @@ export const TermosUsoSection: React.FC<{ onIrPrivacidade: () => void; onIrRegul
         </section>
 
         <section className="space-y-2">
-          <h3 className="text-base font-extrabold text-[#1E2C3E]">4. Pontuação Auditável, Prêmios e Vouchers</h3>
+          <h3 className="text-base font-extrabold text-[#1E2C3E]">4. Clube de Pontos, Drop Cultural, Ranking Honorífico e Vouchers</h3>
           <p>
-            Todo crédito, débito de resgate ou bloqueio antifraude fica registrado na tela <strong>Meu Extrato</strong>.
-            O resgate de prêmios semanais é voluntário: ao aceitar dentro do prazo (padrão 24h), o usuário troca{' '}
-            <strong>70% dos seus pontos</strong> pelo voucher único (<code>ART-XXXXXX</code>), mantendo 30%. Caso recuse,
-            mantém 100% da pontuação e a oferta segue para o próximo colocado. Na virada de cada Mostra (13 rodadas), o
-            ranking zera e os álbuns permanecem salvos.
+            Todo crédito, débito de resgate ou bloqueio antifraude (incluindo limite de <strong>1 clique pontuável por
+            dispositivo</strong> em cada obra) fica registrado na tela <strong>Meu Extrato</strong>. As trocas ocorrem na{' '}
+            <strong>Vitrine do Drop Cultural</strong> (aberta toda quinta-feira às 19h, configurável pela KEN) por{' '}
+            <strong>pontuação fixa e estoque limitado visível em tempo real</strong>, por ordem de resgate, debitando
+            apenas o custo em pontos do item escolhido e emitindo voucher único (<code>ART-XXXXXX</code>). Caso o estoque
+            se esgote, nenhum ponto é descontado.
           </p>
           <p>
-            Usuários que preferirem apenas colecionar e compartilhar sem disputar prêmios podem ativar o{' '}
-            <strong>Modo "Apenas Colecionador"</strong> no Perfil do aplicativo.
+            O <strong>Ranking (Hall de Colecionadores)</strong> possui caráter exclusivamente social e honorífico, sem
+            vincular a entrega de recompensas à 1ª posição e sem sorteio. Os pontos de cada Mostra têm validade de 13
+            rodadas (expirando na virada de Mostra, preservados os álbuns colecionados). Usuários que preferirem apenas
+            colecionar e compartilhar podem ativar o <strong>Modo "Apenas Colecionador"</strong> no Perfil.
           </p>
         </section>
 

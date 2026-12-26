@@ -52,7 +52,7 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
       });
       setVoucherModal({ ...res, premio_nome: premio.nome, parceiro_nome: premio.parceiro_nome });
       setMsg(
-        `Voucher ${res.codigo_voucher} gerado! Você trocou ${res.pontos_trocados} pts (${res.percentual_aplicado}%) e continua com ${res.saldo_restante} pts na Mostra.`
+        `Voucher ${res.codigo_voucher} gerado! Você trocou ${res.pontos_trocados} pts e continua com ${res.saldo_restante} pts na carteira.`
       );
       onPontosAtualizados();
       await carregar();
@@ -80,42 +80,53 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
     }
   }
 
+  const drop = dados?.drop_config || { dia_semana: 'quinta', horario: '19:00', aberto_agora: true };
+  const saldo = Number(dados?.minha_pontuacao ?? 0);
+
   return (
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.scroll}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={carregar} />}
     >
-      {/* Placar principal fiel ao regulamento: 1º colocado vs. Sua pontuação */}
+      {/* Placar: Ranking Honorífico (Hall de Colecionadores — estilo Duolingo/Strava) + Saldo de Pontos */}
       <View style={styles.scoreHero}>
-        <Text style={styles.heroTag}>RANKING DA MOSTRA • {dados?.mostra?.codigo || 'SALVADOR'}</Text>
+        <Text style={styles.heroTag}>HALL DE COLECIONADORES (RANKING HONORÍFICO) • {dados?.mostra?.codigo || 'SALVADOR'}</Text>
 
         {dados?.apenas_colecionador ? (
           <View style={styles.collectorNotice}>
             <Ionicons name="eye-off-outline" size={18} color={CORES.yellow} />
             <Text style={styles.collectorText}>
-              Modo "Apenas Colecionador" ativo. Ative a competição no seu Perfil para disputar prêmios.
+              Modo "Apenas Colecionador" ativo. Desative no Perfil para acumular saldo e resgatar recompensas no Drop Cultural.
             </Text>
           </View>
         ) : (
           <View style={styles.placarRow}>
             <View style={styles.placarCol}>
               <Ionicons name="trophy" size={22} color={CORES.yellow} />
-              <Text style={styles.placarLabel}>1º Colocado</Text>
+              <Text style={styles.placarLabel}>Top 1 da Cidade</Text>
               <Text style={styles.placarNum}>{dados?.primeiro_colocado_pontos ?? 0}</Text>
               <Text style={styles.placarUnit}>pontos</Text>
             </View>
             <View style={styles.placarDiv} />
             <View style={styles.placarCol}>
-              <Ionicons name="person-circle-outline" size={22} color="#38BDF8" />
+              <Ionicons name="wallet-outline" size={22} color="#38BDF8" />
               <Text style={styles.placarLabel}>
-                Sua Pontuação {dados?.minha_posicao ? `(#${dados.minha_posicao})` : ''}
+                Seu Saldo {dados?.minha_posicao ? `(#${dados.minha_posicao})` : ''}
               </Text>
-              <Text style={styles.placarNum}>{dados?.minha_pontuacao ?? 0}</Text>
-              <Text style={styles.placarUnit}>pontos</Text>
+              <Text style={styles.placarNum}>{saldo}</Text>
+              <Text style={styles.placarUnit}>pts disponíveis</Text>
             </View>
           </View>
         )}
+
+        <View style={styles.dropBanner}>
+          <Ionicons name="flash" size={14} color={CORES.yellow} />
+          <Text style={styles.dropBannerText}>
+            Drop Cultural toda {drop.dia_semana}-feira às {drop.horario} •{' '}
+            {drop.aberto_agora ? 'VITRINE ABERTA PARA RESGATE' : 'EM MODO PRÉVIA'}
+          </Text>
+        </View>
       </View>
 
       {msg ? (
@@ -129,54 +140,76 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
         </View>
       ) : null}
 
-      {/* Prêmios da Rodada (Troca voluntária 70%) */}
-      <Text style={styles.sectionTitle}>Prêmios Disponíveis (Troca Voluntária)</Text>
+      {/* Vitrine do Clube de Pontos (Drop Cultural com custo fixo e estoque em tempo real) */}
+      <Text style={styles.sectionTitle}>Vitrine do Drop Cultural (Troque seus Pontos)</Text>
       {loading && !dados ? (
         <ActivityIndicator color={CORES.coral} />
       ) : (dados?.premios || []).length === 0 ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>Nenhum prêmio cadastrado nesta Mostra ainda.</Text>
+          <Text style={styles.emptyText}>Nenhum produto cultural disponível nesta Mostra ainda.</Text>
         </View>
       ) : (
-        (dados?.premios || []).map((pr: any) => (
-          <View key={pr.id} style={styles.premioCard}>
-            <View style={styles.premioHeader}>
-              <Ionicons name="gift" size={20} color={CORES.coral} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.premioNome}>{pr.nome}</Text>
-                <Text style={styles.premioMeta}>
-                  {pr.parceiro_nome || 'Parceiro Cultural'} •{' '}
-                  {pr.rodada_codigo ? `Rodada ${pr.rodada_codigo}` : 'Prêmio Final da Mostra'}
-                </Text>
+        (dados?.premios || []).map((pr: any) => {
+          const custo = Number(pr.custo_pontos ?? 300);
+          const estDisp = Number(pr.estoque_disponivel ?? 0);
+          const estTotal = Number(pr.estoque_total ?? 5);
+          const faltam = Math.max(0, custo - saldo);
+          const esgotado = estDisp <= 0;
+          const bloqueadoDrop = !pr.liberado_agora;
+          const desabilitado =
+            Boolean(dados?.apenas_colecionador) ||
+            resgatandoId === pr.id ||
+            esgotado ||
+            bloqueadoDrop ||
+            faltam > 0;
+
+          let btnLabel = `Resgatar por ${custo} pts`;
+          if (dados?.apenas_colecionador) btnLabel = 'Indisponível (Modo Colecionador)';
+          else if (esgotado) btnLabel = 'Esgotado nesta rodada';
+          else if (bloqueadoDrop) btnLabel = `Abre ${drop.dia_semana} às ${drop.horario}`;
+          else if (faltam > 0) btnLabel = `Faltam ${faltam} pts (custa ${custo} pts)`;
+
+          return (
+            <View key={pr.id} style={styles.premioCard}>
+              <View style={styles.premioHeader}>
+                <Ionicons name="gift" size={20} color={CORES.coral} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.premioNome}>{pr.nome}</Text>
+                  <Text style={styles.premioMeta}>
+                    {pr.parceiro_nome || 'Parceiro Cultural'} •{' '}
+                    {pr.rodada_codigo ? `Rodada ${pr.rodada_codigo}` : 'Especial de Encerramento (13ª Rodada)'}
+                  </Text>
+                </View>
+                <View style={styles.precoPill}>
+                  <Text style={styles.precoPillText}>{custo} pts</Text>
+                </View>
+              </View>
+
+              {pr.descricao ? <Text style={styles.premioDesc}>{pr.descricao}</Text> : null}
+
+              <View style={styles.premioFooter}>
+                <View style={styles.estoqueRow}>
+                  <Text style={[styles.estoqueText, esgotado && { color: CORES.coral }]}>
+                    {esgotado
+                      ? 'Estoque esgotado nesta rodada (seus pontos continuam salvos)'
+                      : `Estoque: restam ${estDisp} de ${estTotal} unidade(s) • Ordem de resgate`}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  disabled={desabilitado}
+                  style={[styles.resgatarBtn, desabilitado && styles.resgatarBtnDisabled]}
+                  onPress={() => resgatarPremio(pr)}
+                >
+                  {resgatandoId === pr.id ? (
+                    <ActivityIndicator color="#FFF" size="small" />
+                  ) : (
+                    <Text style={styles.resgatarBtnText}>{btnLabel}</Text>
+                  )}
+                </TouchableOpacity>
               </View>
             </View>
-            {pr.descricao ? <Text style={styles.premioDesc}>{pr.descricao}</Text> : null}
-
-            <View style={styles.premioFooter}>
-              <Text style={styles.trocaInfo}>
-                Troca voluntária: -{pr.percentual_troca}% pts (mantém {100 - pr.percentual_troca}%)
-              </Text>
-              <TouchableOpacity
-                disabled={Boolean(dados?.apenas_colecionador) || resgatandoId === pr.id}
-                style={[
-                  styles.resgatarBtn,
-                  Boolean(dados?.apenas_colecionador) && styles.resgatarBtnDisabled,
-                ]}
-                onPress={() => resgatarPremio(pr)}
-              >
-                {resgatandoId === pr.id ? (
-                  <ActivityIndicator color="#FFF" size="small" />
-                ) : (
-                  <Text style={styles.resgatarBtnText}>
-                    {dados?.apenas_colecionador
-                      ? 'Indisponível (Modo Colecionador)'
-                      : 'Aceitar e Resgatar'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        ))
+          );
+        })
       )}
 
       {/* Meus Vouchers Resgatados */}
@@ -189,7 +222,7 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
                 <Text style={styles.voucherCode}>{v.codigo_voucher}</Text>
                 <Text style={styles.voucherTitle}>{v.premio_nome}</Text>
                 <Text style={styles.voucherSub}>
-                  {v.parceiro_nome || 'Parceiro Artdoor'} • Trocou {v.pontos_trocados} pts ({v.percentual_aplicado}%)
+                  {v.parceiro_nome || 'Parceiro Artdoor'} • Trocou {v.pontos_trocados} pts
                 </Text>
               </View>
               <View style={styles.voucherBadge}>
@@ -224,15 +257,16 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
         <View style={styles.modalOverlay}>
           <View style={styles.modalBox}>
             <Ionicons name="checkmark-circle" size={44} color={CORES.success} />
-            <Text style={styles.modalTitle}>Prêmio Resgatado!</Text>
+            <Text style={styles.modalTitle}>Recompensa Resgatada!</Text>
             <Text style={styles.modalSub}>{voucherModal?.premio_nome}</Text>
             <View style={styles.voucherHero}>
               <Text style={styles.voucherHeroLabel}>APRESENTE ESTE CÓDIGO NA BILHETERIA</Text>
               <Text style={styles.voucherHeroCode}>{voucherModal?.codigo_voucher}</Text>
             </View>
             <Text style={styles.modalInfo}>
-              Você trocou {voucherModal?.pontos_trocados} pts ({voucherModal?.percentual_aplicado}%) e permanece com{' '}
-              <Text style={{ fontWeight: '800', color: CORES.navy }}>{voucherModal?.saldo_restante} pts</Text> na Mostra.
+              Foram debitados <Text style={{ fontWeight: '800', color: CORES.navy }}>{voucherModal?.pontos_trocados} pts</Text> do
+              seu saldo. Você continua com{' '}
+              <Text style={{ fontWeight: '800', color: CORES.navy }}>{voucherModal?.saldo_restante} pts</Text> na carteira!
             </Text>
             <TouchableOpacity style={styles.modalBtn} onPress={() => setVoucherModal(null)}>
               <Text style={styles.modalBtnText}>Fechar</Text>
@@ -248,13 +282,25 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: CORES.bg },
   scroll: { padding: 16, paddingBottom: 32 },
   scoreHero: { backgroundColor: CORES.navy, borderRadius: 20, padding: 18, marginBottom: 14 },
-  heroTag: { color: CORES.yellow, fontSize: 10, fontWeight: '800', letterSpacing: 1, textAlign: 'center' },
+  heroTag: { color: CORES.yellow, fontSize: 10, fontWeight: '800', letterSpacing: 0.8, textAlign: 'center' },
   placarRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
   placarCol: { flex: 1, alignItems: 'center' },
   placarDiv: { width: 1, height: 64, backgroundColor: 'rgba(255,255,255,0.18)' },
   placarLabel: { color: '#CBD5E1', fontSize: 11, fontWeight: '700', marginTop: 6, textAlign: 'center' },
   placarNum: { color: '#FFF', fontSize: 28, fontWeight: '900', marginTop: 2 },
   placarUnit: { color: '#94A3B8', fontSize: 11 },
+  dropBanner: {
+    marginTop: 14,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  dropBannerText: { color: '#F8FAFC', fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
   collectorNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, backgroundColor: 'rgba(255,255,255,0.1)', padding: 12, borderRadius: 12 },
   collectorText: { flex: 1, color: '#FFF', fontSize: 12 },
   okBox: { backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', padding: 12, borderRadius: 12, marginBottom: 12 },
@@ -275,9 +321,12 @@ const styles = StyleSheet.create({
   premioHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   premioNome: { fontSize: 14, fontWeight: '800', color: CORES.navy },
   premioMeta: { fontSize: 11, color: CORES.muted, marginTop: 2 },
+  precoPill: { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  precoPillText: { color: CORES.blue, fontSize: 12, fontWeight: '900' },
   premioDesc: { fontSize: 12, color: CORES.text, marginTop: 8 },
   premioFooter: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9', gap: 8 },
-  trocaInfo: { fontSize: 11, color: '#B45309', fontWeight: '700' },
+  estoqueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  estoqueText: { fontSize: 11, color: '#047857', fontWeight: '700' },
   resgatarBtn: { backgroundColor: CORES.coral, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
   resgatarBtnDisabled: { backgroundColor: '#94A3B8' },
   resgatarBtnText: { color: '#FFF', fontWeight: '800', fontSize: 13 },
