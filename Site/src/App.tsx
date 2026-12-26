@@ -17,9 +17,10 @@ import {
 import { Card3DWeb } from './components/Card3DWeb';
 import { PublicMap, type PontoPublico } from './components/PublicMap';
 import { RegulamentoSection } from './components/RegulamentoSection';
+import { PoliticaPrivacidadeSection, TermosUsoSection } from './components/LegalDocumentsSection';
 import { SharedCardPage } from './pages/SharedCardPage';
 
-type Secao = 'inicio' | 'mapa' | 'artistas' | 'premios' | 'regulamento';
+type Secao = 'inicio' | 'mapa' | 'artistas' | 'premios' | 'regulamento' | 'privacidade' | 'termos';
 
 export const App: React.FC = () => {
   const [rotaLink, setRotaLink] = useState<string | null>(() => {
@@ -27,7 +28,32 @@ export const App: React.FC = () => {
     return m ? decodeURIComponent(m[1]) : null;
   });
 
-  const [secao, setSecao] = useState<Secao>('inicio');
+  const [secao, setSecao] = useState<Secao>(() => {
+    const p = window.location.pathname.toLowerCase();
+    if (p === '/privacidade' || p === '/politica-de-privacidade') return 'privacidade';
+    if (p === '/termos' || p === '/termos-de-uso') return 'termos';
+    if (p === '/regulamento') return 'regulamento';
+    return 'inicio';
+  });
+
+  function navegar(destino: Secao) {
+    setSecao(destino);
+    const rotaMap: Record<Secao, string> = {
+      inicio: '/',
+      mapa: '/mapa',
+      artistas: '/artistas',
+      premios: '/premios',
+      regulamento: '/regulamento',
+      privacidade: '/privacidade',
+      termos: '/termos',
+    };
+    try {
+      window.history.pushState({}, '', rotaMap[destino]);
+    } catch {
+      // ignora em contextos restritos
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
   const [visao, setVisao] = useState<any>(null);
   const [mapaDados, setMapaDados] = useState<{
     rodada: any;
@@ -97,7 +123,7 @@ export const App: React.FC = () => {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <button
-            onClick={() => setSecao('inicio')}
+            onClick={() => navegar('inicio')}
             className="flex items-center gap-2.5 cursor-pointer"
           >
             <img src="/logotipo-color.png" alt="Artdoor" className="h-9 object-contain" />
@@ -107,7 +133,7 @@ export const App: React.FC = () => {
             {nav.map((item) => (
               <button
                 key={item.id}
-                onClick={() => setSecao(item.id)}
+                onClick={() => navegar(item.id)}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                   secao === item.id
                     ? 'bg-[#1E2C3E] text-white'
@@ -526,6 +552,26 @@ export const App: React.FC = () => {
             <RegulamentoSection />
           </section>
         )}
+
+        {/* ================= POLÍTICA DE PRIVACIDADE (LGPD) ================= */}
+        {secao === 'privacidade' && (
+          <section className="px-5 py-10">
+            <PoliticaPrivacidadeSection
+              onIrTermos={() => navegar('termos')}
+              onIrRegulamento={() => navegar('regulamento')}
+            />
+          </section>
+        )}
+
+        {/* ================= TERMOS DE USO ================= */}
+        {secao === 'termos' && (
+          <section className="px-5 py-10">
+            <TermosUsoSection
+              onIrPrivacidade={() => navegar('privacidade')}
+              onIrRegulamento={() => navegar('regulamento')}
+            />
+          </section>
+        )}
       </main>
 
       {/* Modal Página do Artista */}
@@ -575,9 +621,15 @@ export const App: React.FC = () => {
               <div>Um projeto cultural administrado pela KEN • https://www.artdoor.com.br</div>
             </div>
           </div>
-          <div className="flex items-center gap-4">
-            <button onClick={() => setSecao('regulamento')} className="hover:text-white cursor-pointer">
-              Regulamento & LGPD
+          <div className="flex flex-wrap items-center gap-4">
+            <button onClick={() => navegar('regulamento')} className="hover:text-white cursor-pointer">
+              Regulamento Oficial
+            </button>
+            <button onClick={() => navegar('termos')} className="hover:text-white cursor-pointer">
+              Termos de Uso
+            </button>
+            <button onClick={() => navegar('privacidade')} className="hover:text-white cursor-pointer font-semibold text-emerald-300">
+              Política de Privacidade (LGPD)
             </button>
             <a href="http://localhost:5173" target="_blank" rel="noreferrer" className="hover:text-white">
               Admin Artdoor
