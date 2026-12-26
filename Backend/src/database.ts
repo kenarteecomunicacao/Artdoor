@@ -30,9 +30,13 @@ export async function initAppDatabase(): Promise<void> {
   if (isPostgres && pool) {
     const schemaPath = path.resolve(process.cwd(), 'supabase', 'schema.sql');
     const mobileSchemaPath = path.resolve(process.cwd(), 'supabase', 'schema_mobile.sql');
+    const fase4SchemaPath = path.resolve(process.cwd(), 'supabase', 'schema_fase4.sql');
     await pool.query(fs.readFileSync(schemaPath, 'utf8'));
     if (fs.existsSync(mobileSchemaPath)) {
       await pool.query(fs.readFileSync(mobileSchemaPath, 'utf8'));
+    }
+    if (fs.existsSync(fase4SchemaPath)) {
+      await pool.query(fs.readFileSync(fase4SchemaPath, 'utf8'));
     }
     await pool.query(
       `ALTER TABLE jogadores ADD COLUMN IF NOT EXISTS notif_prefs_json TEXT NOT NULL DEFAULT '{"obras_proximas":true,"autores_completos":false,"rodadas_premios":true,"quizzes_pesquisas":true}'`
@@ -49,7 +53,38 @@ export async function initAppDatabase(): Promise<void> {
         ['Camila Souza', 'jogador@artdoor.com.br', hash, cidadeId, '25-34', 'Barra']
       );
     }
-    console.log('Conectado ao Supabase (PostgreSQL + PostGIS + tabelas Mobile) com sucesso!');
+    // Garante conta demo de Agência no Admin Anunciantes + conta demo do Teatro Castro Alves no Admin Parceiros
+    const existeAg = await pool.query("SELECT id FROM anunciantes_contas WHERE lower(email) = 'agencia@exemplo.com.br'");
+    if (existeAg.rowCount === 0) {
+      const hash = bcrypt.hashSync('artdoor2026', 10);
+      const agRes = await pool.query(
+        `INSERT INTO anunciantes_contas (tipo, razao_social, nome_fantasia, cnpj, email, senha_hash, responsavel)
+         VALUES ('agencia', 'Criativa Bahia Publicidade Ltda', 'Agência Criativa Bahia', '12.345.678/0001-90', 'agencia@exemplo.com.br', $1, 'Lucas Oliveira')
+         RETURNING id`,
+        [hash]
+      );
+      const agId = agRes.rows[0]?.id;
+      if (agId) {
+        await pool.query(
+          `INSERT INTO anunciantes_clientes (conta_id, nome_marca, cnpj, segmento) VALUES
+           ($1, 'Outback Salvador', '22.111.333/0001-10', 'Gastronomia'),
+           ($1, 'Shopping Barra', '33.444.555/0001-20', 'Varejo / Shopping')`,
+          [agId]
+        );
+      }
+    }
+    const existeParc = await pool.query("SELECT id FROM parceiros_contas WHERE lower(email) = 'parcerias@tca.ba.gov.br'");
+    if (existeParc.rowCount === 0) {
+      const tca = await pool.query("SELECT id FROM parceiros WHERE lower(nome) LIKE '%teatro castro alves%' LIMIT 1");
+      if (tca.rows[0]?.id) {
+        const hash = bcrypt.hashSync('artdoor2026', 10);
+        await pool.query(
+          `INSERT INTO parceiros_contas (parceiro_id, email, senha_hash) VALUES ($1, 'parcerias@tca.ba.gov.br', $2) ON CONFLICT (email) DO NOTHING`,
+          [tca.rows[0].id, hash]
+        );
+      }
+    }
+    console.log('Conectado ao Supabase (PostgreSQL + PostGIS + Fases 1-4) com sucesso!');
   } else {
     initSqlite();
     console.log('Rodando em modo local (SQLite). Defina DATABASE_URL no .env para usar o Supabase.');

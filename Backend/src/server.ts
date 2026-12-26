@@ -11,6 +11,8 @@ import { parseGeoFile } from './parsers/geoParser.js';
 import { exigirAuth, gerarToken, type AuthRequest } from './middleware/auth.js';
 import { mobileRouter } from './routes/mobile.js';
 import { publicoRouter } from './routes/publico.js';
+import { anunciantesRouter } from './routes/anunciantes.js';
+import { parceirosPortalRouter } from './routes/parceiros.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3333);
@@ -26,6 +28,8 @@ app.use(express.json({ limit: '15mb' }));
 app.use('/uploads', express.static(uploadsDir));
 app.use('/api/mobile', mobileRouter);
 app.use('/api/publico', publicoRouter);
+app.use('/api/anunciantes', anunciantesRouter);
+app.use('/api/parceiros-portal', parceirosPortalRouter);
 
 const uploadMemoria = multer({
   storage: multer.memoryStorage(),
@@ -1539,6 +1543,54 @@ app.get(
       params
     );
     res.json(itens.map((i) => ({ ...i, id: Number(i.id), pontos_delta: Number(i.pontos_delta) })));
+  })
+);
+
+// ======================== MODERAÇÃO DE CRIATIVOS EM 1 CLIQUE (ADMIN ARTDOOR) ========================
+
+app.get(
+  '/api/moderacao/criativos',
+  exigirAuth,
+  asyncHandler(async (_req, res) => {
+    const anunc = await database.all(`
+      SELECT ca.id, 'anunciante' AS origem, ca.titulo AS campanha, ca.anuncio_titulo, ca.criativo_url, ca.cta_url,
+             ca.status_criativo, ca.status_pagamento, ca.qtd_pontos, ca.valor_total, ca.criado_em,
+             ac.nome_fantasia AS entidade_nome, cl.nome_marca AS cliente_nome
+      FROM campanhas_anunciantes ca
+      JOIN anunciantes_contas ac ON ac.id = ca.conta_id
+      LEFT JOIN anunciantes_clientes cl ON cl.id = ca.cliente_id
+      ORDER BY ca.id DESC
+    `);
+    const parcs = await database.all(`
+      SELECT cp.id, 'parceiro' AS origem, COALESCE(pr.nome, 'Permuta Cultural') AS campanha, cp.anuncio_titulo, cp.criativo_url, cp.cta_url,
+             cp.status_criativo, 'permuta' AS status_pagamento, cp.pontos_ids_json, 0 AS valor_total, cp.criado_em,
+             pa.nome AS entidade_nome, '' AS cliente_nome
+      FROM campanhas_parceiros cp
+      JOIN parceiros pa ON pa.id = cp.parceiro_id
+      LEFT JOIN premios pr ON pr.id = cp.premio_id
+      ORDER BY cp.id DESC
+    `);
+    res.json([
+      ...anunc.map((a) => ({ ...a, id: Number(a.id), qtd_pontos: Number(a.qtd_pontos || 0) })),
+      ...parcs.map((p) => ({ ...p, id: Number(p.id), qtd_pontos: safeJsonArray(p.pontos_ids_json).length })),
+    ]);
+  })
+);
+
+app.post(
+  '/api/moderacao/criativos/:origem/:id',
+  exigirAuth,
+  asyncHandler(async (req, res) => {
+    const { origem, id } = req.params;
+    const { acao = 'aprovar', motivo = '' } = req.body ?? {};
+    const status = acao === 'recusar' ? 'recusado' : 'aprovado';
+    const tabela = origem === 'parceiro' ? 'campanhas_parceiros' : 'campanhas_anunciantes';
+    await database.run(`UPDATE ${tabela} SET status_criativo = ?, motivo_recusa = ? WHERE id = ?`, [
+      status,
+      String(motivo || ''),
+      Number(id),
+    ]);
+    res.json({ ok: true, status_criativo: status });
   })
 );
 

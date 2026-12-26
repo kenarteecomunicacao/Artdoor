@@ -276,9 +276,14 @@ export const App: React.FC = () => {
                     </p>
                   </div>
                   <div className="mt-6">
-                    <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#E04428] text-white text-xs font-bold">
-                      Portal do Anunciante (Fase 4 — Em breve)
-                    </span>
+                    <a
+                      href="http://localhost:5175"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white text-xs font-bold transition"
+                    >
+                      Acessar Portal do Anunciante →
+                    </a>
                   </div>
                 </div>
 
@@ -294,9 +299,14 @@ export const App: React.FC = () => {
                     </p>
                   </div>
                   <div className="mt-6">
-                    <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E2C3E] text-white text-xs font-bold">
-                      Portal do Parceiro Cultural (Fase 4 — Em breve)
-                    </span>
+                    <a
+                      href="http://localhost:5176"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1E2C3E] hover:bg-[#0088CC] text-white text-xs font-bold transition"
+                    >
+                      Acessar Portal do Parceiro Cultural →
+                    </a>
                   </div>
                 </div>
               </div>

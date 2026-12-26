@@ -1,0 +1,119 @@
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+
+export interface PontoDisponivel {
+  id: number;
+  descricao: string;
+  categoria: string;
+  latitude: number;
+  longitude: number;
+  disponibilidade: 'disponivel' | 'reservado' | 'indisponivel';
+}
+
+interface SelectPointsMapProps {
+  pontos: PontoDisponivel[];
+  selecionados: number[];
+  onTogglePonto: (id: number) => void;
+}
+
+export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
+  pontos,
+  selecionados,
+  onTogglePonto,
+}) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
+  const fittedRef = useRef(false);
+
+  useEffect(() => {
+    if (!ref.current || mapRef.current) return;
+    const map = L.map(ref.current, { center: [-12.9714, -38.5014], zoom: 12, preferCanvas: true });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19,
+    }).addTo(map);
+    mapRef.current = map;
+    layerRef.current = L.layerGroup().addTo(map);
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      layerRef.current = null;
+      fittedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = layerRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    if (pontos.length === 0) return;
+
+    const selSet = new Set(selecionados);
+    const renderer = L.canvas({ padding: 0.5 });
+    const coords: Array<[number, number]> = [];
+
+    for (const p of pontos) {
+      if (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) continue;
+      const selecionado = selSet.has(p.id);
+      const cor = selecionado
+        ? '#0088CC'
+        : p.disponibilidade === 'disponivel'
+        ? '#10B981'
+        : p.disponibilidade === 'reservado'
+        ? '#F59E0B'
+        : '#EF4444';
+
+      const marker = L.circleMarker([p.latitude, p.longitude], {
+        renderer,
+        radius: selecionado ? 7.5 : 5,
+        color: selecionado ? '#1E2C3E' : '#ffffff',
+        weight: selecionado ? 2 : 1,
+        fillColor: cor,
+        fillOpacity: p.disponibilidade === 'disponivel' || selecionado ? 0.92 : 0.65,
+      });
+
+      const statusLabel = selecionado
+        ? 'SELECIONADO ✓'
+        : p.disponibilidade === 'disponivel'
+        ? 'Disponível (clique p/ selecionar)'
+        : p.disponibilidade === 'reservado'
+        ? 'Reservado (aguardando pagamento)'
+        : 'Indisponível neste período';
+
+      marker.bindTooltip(
+        `<div style="font-size:12px;line-height:1.35">
+          <strong>${p.descricao}</strong><br/>
+          <span>${p.categoria}</span><br/>
+          <strong>${statusLabel}</strong>
+        </div>`,
+        { direction: 'top' }
+      );
+
+      if (p.disponibilidade === 'disponivel') {
+        marker.on('click', () => onTogglePonto(p.id));
+      }
+
+      marker.addTo(layer);
+      coords.push([p.latitude, p.longitude]);
+    }
+
+    if (coords.length > 0 && !fittedRef.current) {
+      fittedRef.current = true;
+      const lats = coords.map((c) => c[0]).sort((a, b) => a - b);
+      const lngs = coords.map((c) => c[1]).sort((a, b) => a - b);
+      const lo = Math.floor(coords.length * 0.03);
+      const hi = Math.max(lo, Math.floor(coords.length * 0.97) - 1);
+      map.fitBounds(
+        [
+          [lats[lo], lngs[lo]],
+          [lats[hi], lngs[hi]],
+        ],
+        { padding: [20, 20], maxZoom: 14 }
+      );
+    }
+  }, [pontos, selecionados, onTogglePonto]);
+
+  return <div ref={ref} className="w-full h-[420px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100" />;
+};

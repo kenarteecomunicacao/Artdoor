@@ -1,0 +1,429 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import multer from 'multer';
+import path from 'node:path';
+import fs from 'node:fs';
+import { database, isPostgres, withTransaction } from '../database.js';
+import { JWT_SECRET } from '../middleware/auth.js';
+
+export const parceirosPortalRouter = Router();
+const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
+
+const uploadsDir = path.resolve(process.cwd(), 'uploads');
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadsDir),
+    filename: (_req, file, cb) => {
+      const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+      cb(null, `parceiro_${Date.now()}_${safe}`);
+    },
+  }),
+  limits: { fileSize: 20 * 1024 * 1024 },
+});
+
+interface ParceiroPayload {
+  id: number;
+  parceiro_id: number;
+  nome: string;
+  email: string;
+  escopo: 'parceiro';
+}
+
+function exigirParceiro(req: any, res: any, next: any) {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    res.status(401).json({ erro: 'Faça login no Portal do Parceiro Cultural.' });
+    return;
+  }
+  try {
+    const decoded = jwt.verify(header.slice(7), JWT_SECRET) as ParceiroPayload;
+    if (decoded.escopo !== 'parceiro') {
+      res.status(403).json({ erro: 'Token inválido para o Portal do Parceiro.' });
+      return;
+    }
+    req.parceiroUser = decoded;
+    next();
+  } catch {
+    res.status(401).json({ erro: 'Sessão expirada. Entre novamente.' });
+  }
+}
+
+const wrap =
+  (fn: (req: any, res: any) => Promise<any>) => (req: any, res: any) =>
+    Promise.resolve(fn(req, res)).catch((err) => {
+      console.error('Erro rota parceiros:', err);
+      res.status(500).json({ erro: err?.message || 'Erro interno.' });
+    });
+
+function mascararNome(nome: string): string {
+  const p = String(nome || 'Jogador').trim().split(/\s+/);
+  return p.length === 1 ? `${p[0].slice(0, 3)}***` : `${p[0]} ${p[1][0].toUpperCase()}.`;
+}
+
+function safeJson(raw: string): any[] {
+  try {
+    const p = JSON.parse(raw || '[]');
+    return Array.isArray(p) ? p : [];
+  } catch {
+    return [];
+  }
+}
+
+async function getCfgNum(chave: string, padrao: number): Promise<number> {
+  const r = await database.get('SELECT valor FROM configuracoes_sistema WHERE chave = ?', [chave]);
+  const n = Number(r?.valor);
+  return Number.isFinite(n) ? n : padrao;
+}
+
+// ======================== AUTH PARCEIRO ========================
+
+parceirosPortalRouter.post(
+  '/cadastro',
+  wrap(async (req, res) => {
+    const { nome, tipo_nome = 'Teatro', email, senha, telefone = '' } = req.body ?? {};
+    if (!nome || !email || !senha) {
+      res.status(400).json({ erro: 'Nome do parceiro, e-mail e senha são obrigatórios.' });
+      return;
+    }
+    const emailNorm = String(email).trim().toLowerCase();
+    const exists = await database.get('SELECT id FROM parceiros_contas WHERE lower(email) = ?', [emailNorm]);
+    if (exists) {
+      res.status(409).json({ erro: 'Já existe uma conta de parceiro com este e-mail.' });
+      return;
+    }
+
+    const cidade = await database.get('SELECT id FROM cidades ORDER BY id ASC LIMIT 1');
+    const tipoRow = await database.get('SELECT id FROM tipos_parceiro WHERE lower(nome) = ?', [String(tipo_nome).toLowerCase()]);
+    const hoje = new Date().toISOString().slice(0, 10);
+    const renov = new Date(Date.now() + 180 * 86400 * 1000).toISOString().slice(0, 10);
+    const hash = bcrypt.hashSync(String(senha), 10);
+
+    const { contaId, parceiroId } = await withTransaction(async (tx) => {
+      const pInfo = await tx.run(
+        `INSERT INTO parceiros (cidade_id, nome, tipo_parceiro_id, email, telefone, data_assinatura, data_renovacao)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [Number(cidade?.id || 1), String(nome).trim(), tipoRow?.id ?? null, emailNorm, telefone, hoje, renov]
+      );
+      const pid = pInfo.lastInsertRowid;
+      const cInfo = await tx.run(
+        'INSERT INTO parceiros_contas (parceiro_id, email, senha_hash) VALUES (?, ?, ?)',
+        [pid, emailNorm, hash]
+      );
+      return { contaId: cInfo.lastInsertRowid, parceiroId: pid };
+    });
+
+    const payload: ParceiroPayload = {
+      id: contaId,
+      parceiro_id: parceiroId,
+      nome: String(nome).trim(),
+      email: emailNorm,
+      escopo: 'parceiro',
+    };
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '12h' });
+    res.status(201).json({ token, parceiro: payload });
+  })
+);
+
+parceirosPortalRouter.post(
+  '/login',
+  wrap(async (req, res) => {
+    const { email, senha } = req.body ?? {};
+    if (!email || !senha) {
+      res.status(400).json({ erro: 'Informe e-mail e senha.' });
+      return;
+    }
+    const emailNorm = String(email).trim().toLowerCase();
+    const conta = await database.get(
+      `SELECT pc.*, pa.nome AS parceiro_nome, pa.cidade_id, pa.data_assinatura, pa.data_renovacao, tp.nome AS tipo_nome
+       FROM parceiros_contas pc
+       JOIN parceiros pa ON pa.id = pc.parceiro_id
+       LEFT JOIN tipos_parceiro tp ON tp.id = pa.tipo_parceiro_id
+       WHERE lower(pc.email) = ?`,
+      [emailNorm]
+    );
+    if (!conta || !conta.ativo || !bcrypt.compareSync(String(senha), conta.senha_hash)) {
+      res.status(401).json({ erro: 'E-mail ou senha incorretos.' });
+      return;
+    }
+    const payload: ParceiroPayload = {
+      id: Number(conta.id),
+      parceiro_id: Number(conta.parceiro_id),
+      nome: conta.parceiro_nome,
+      email: conta.email,
+      escopo: 'parceiro',
+    };
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '12h' });
+    res.json({
+      token,
+      parceiro: {
+        ...payload,
+        tipo_nome: conta.tipo_nome || 'Cultural',
+        cidade_id: Number(conta.cidade_id),
+        data_assinatura: conta.data_assinatura,
+        data_renovacao: conta.data_renovacao,
+      },
+    });
+  })
+);
+
+parceirosPortalRouter.post('/upload', exigirParceiro, upload.single('arquivo'), (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
+    return;
+  }
+  res.json({ url: `/uploads/${req.file.filename}`, nome_original: req.file.originalname });
+});
+
+// ======================== PAINEL & COTA DE PONTOS DE CONTRAPARTIDA ========================
+
+parceirosPortalRouter.get(
+  '/resumo',
+  exigirParceiro,
+  wrap(async (req, res) => {
+    const pid = req.parceiroUser.parceiro_id;
+    const parceiro = await database.get(
+      `SELECT pa.*, tp.nome AS tipo_nome, c.nome AS cidade_nome
+       FROM parceiros pa
+       LEFT JOIN tipos_parceiro tp ON tp.id = pa.tipo_parceiro_id
+       LEFT JOIN cidades c ON c.id = pa.cidade_id
+       WHERE pa.id = ?`,
+      [pid]
+    );
+    const mostra =
+      (await database.get("SELECT * FROM mostras WHERE cidade_id = ? AND status = 'ativa' ORDER BY id DESC LIMIT 1", [
+        parceiro.cidade_id,
+      ])) ||
+      (await database.get('SELECT * FROM mostras WHERE cidade_id = ? ORDER BY id DESC LIMIT 1', [parceiro.cidade_id]));
+
+    const rodadas = mostra
+      ? await database.all('SELECT * FROM rodadas WHERE mostra_id = ? ORDER BY numero ASC', [mostra.id])
+      : [];
+
+    const premios = await database.all(
+      `SELECT pr.*, r.codigo AS rodada_codigo
+       FROM premios pr LEFT JOIN rodadas r ON r.id = pr.rodada_id
+       WHERE pr.parceiro_id = ? ORDER BY pr.id DESC`,
+      [pid]
+    );
+
+    const campanhas = await database.all(
+      `SELECT cp.*, r.codigo AS rodada_codigo, pr.nome AS premio_nome
+       FROM campanhas_parceiros cp
+       LEFT JOIN rodadas r ON r.id = cp.rodada_id
+       LEFT JOIN premios pr ON pr.id = cp.premio_id
+       WHERE cp.parceiro_id = ? ORDER BY cp.id DESC`,
+      [pid]
+    );
+
+    const pontosPorPremio = await getCfgNum('cota_pontos_por_premio_parceiro', 10);
+    const cotaTotal = premios.length * pontosPorPremio;
+    const pontosAlocados = campanhas.reduce((acc, c) => acc + safeJson(c.pontos_ids_json).length, 0);
+
+    res.json({
+      parceiro: { ...parceiro, id: Number(parceiro.id) },
+      mostra: mostra ? { id: Number(mostra.id), codigo: mostra.codigo, titulo: mostra.titulo } : null,
+      rodadas: rodadas.map((r) => ({ ...r, id: Number(r.id) })),
+      cota: {
+        pontos_por_premio: pontosPorPremio,
+        cota_total: cotaTotal,
+        pontos_alocados: pontosAlocados,
+        saldo_disponivel: Math.max(0, cotaTotal - pontosAlocados),
+      },
+      premios: premios.map((p) => ({ ...p, id: Number(p.id) })),
+      campanhas: campanhas.map((c) => ({ ...c, id: Number(c.id), pontos_ids: safeJson(c.pontos_ids_json) })),
+    });
+  })
+);
+
+parceirosPortalRouter.post(
+  '/premios',
+  exigirParceiro,
+  wrap(async (req, res) => {
+    const pid = req.parceiroUser.parceiro_id;
+    const { mostra_id, rodada_id = null, nome, descricao = '', percentual_troca = 70 } = req.body ?? {};
+    if (!nome || !mostra_id) {
+      res.status(400).json({ erro: 'Nome do produto cultural e Mostra são obrigatórios.' });
+      return;
+    }
+    const info = await database.run(
+      `INSERT INTO premios (mostra_id, rodada_id, parceiro_id, nome, descricao, percentual_troca, pontos_alocados_json)
+       VALUES (?, ?, ?, ?, ?, ?, '[]')`,
+      [Number(mostra_id), rodada_id ? Number(rodada_id) : null, pid, String(nome).trim(), descricao, Number(percentual_troca)]
+    );
+    res.status(201).json(await database.get('SELECT * FROM premios WHERE id = ?', [info.lastInsertRowid]));
+  })
+);
+
+// Mapa de pontos disponíveis para o parceiro escolher sua contrapartida de permuta
+parceirosPortalRouter.get(
+  '/mapa-disponibilidade',
+  exigirParceiro,
+  wrap(async (req, res) => {
+    const pid = req.parceiroUser.parceiro_id;
+    const parceiro = await database.get('SELECT cidade_id FROM parceiros WHERE id = ?', [pid]);
+    const cidadeId = Number(parceiro?.cidade_id || 1);
+    const rodadaId = Number(req.query.rodada_id || 0);
+
+    const ocupadosMap = new Map<number, string>();
+    if (rodadaId > 0) {
+      const reservas = await database.all('SELECT ponto_id, status FROM reservas_pontos WHERE rodada_id = ?', [rodadaId]);
+      for (const r of reservas) {
+        ocupadosMap.set(Number(r.ponto_id), r.status === 'reservado' ? 'reservado' : 'indisponivel');
+      }
+    }
+
+    const pontos = await database.all(
+      `SELECT id, descricao, categoria, bairro, latitude, longitude, raio_metros
+       FROM pontos
+       WHERE cidade_id = ? AND ativo = ? AND lower(categoria) NOT LIKE '%teste alfa%'
+       ORDER BY id ASC LIMIT 2500`,
+      [cidadeId, boolVal(true)]
+    );
+
+    res.json({
+      pontos: pontos.map((p) => {
+        const id = Number(p.id);
+        return {
+          ...p,
+          id,
+          latitude: Number(p.latitude),
+          longitude: Number(p.longitude),
+          disponibilidade: ocupadosMap.get(id) || 'disponivel',
+        };
+      }),
+    });
+  })
+);
+
+parceirosPortalRouter.post(
+  '/alocar-pontos',
+  exigirParceiro,
+  wrap(async (req, res) => {
+    const pid = req.parceiroUser.parceiro_id;
+    const parceiro = await database.get('SELECT cidade_id FROM parceiros WHERE id = ?', [pid]);
+    const { mostra_id, rodada_id, premio_id = null, pontos_ids = [], anuncio_titulo, criativo_url = '', cta_url = 'https://www.artdoor.com.br' } = req.body ?? {};
+
+    const pts = Array.from(new Set((Array.isArray(pontos_ids) ? pontos_ids : []).map(Number).filter((n) => n > 0)));
+    if (pts.length === 0 || !rodada_id || !anuncio_titulo) {
+      res.status(400).json({ erro: 'Selecione a rodada, os pontos de contrapartida e o título do anúncio.' });
+      return;
+    }
+
+    // Valida cota de permuta do parceiro
+    const pontosPorPremio = await getCfgNum('cota_pontos_por_premio_parceiro', 10);
+    const totalPremios = Number((await database.get('SELECT COUNT(*) AS n FROM premios WHERE parceiro_id = ?', [pid]))?.n || 0);
+    const cotaMax = totalPremios * pontosPorPremio;
+    if (pts.length > cotaMax) {
+      res.status(400).json({ erro: `Sua cota atual permite até ${cotaMax} pontos (${totalPremios} prêmio(s) × ${pontosPorPremio} pts).` });
+      return;
+    }
+
+    // Verifica disponibilidade no inventário unificado
+    const ph = pts.map(() => '?').join(',');
+    const conflitos = await database.all(
+      `SELECT ponto_id FROM reservas_pontos WHERE rodada_id = ? AND ponto_id IN (${ph})`,
+      [Number(rodada_id), ...pts]
+    );
+    if (conflitos.length > 0) {
+      res.status(409).json({ erro: `${conflitos.length} ponto(s) selecionado(s) já estão ocupados nesta rodada.` });
+      return;
+    }
+
+    const campId = await withTransaction(async (tx) => {
+      const info = await tx.run(
+        `INSERT INTO campanhas_parceiros (parceiro_id, premio_id, cidade_id, mostra_id, rodada_id, pontos_ids_json, anuncio_titulo, criativo_url, cta_url, status_criativo)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente_aprovacao')`,
+        [pid, premio_id ? Number(premio_id) : null, Number(parceiro.cidade_id), Number(mostra_id), Number(rodada_id), JSON.stringify(pts), String(anuncio_titulo).trim(), criativo_url, cta_url]
+      );
+      const cid = info.lastInsertRowid;
+      for (const pontoId of pts) {
+        await tx.run(
+          `INSERT INTO reservas_pontos (ponto_id, rodada_id, origem, entidade_id, status, anuncio_url)
+           VALUES (?, ?, 'parceiro', ?, 'confirmado', ?)`,
+          [pontoId, Number(rodada_id), cid, criativo_url || '']
+        );
+      }
+      return cid;
+    });
+
+    res.status(201).json(await database.get('SELECT * FROM campanhas_parceiros WHERE id = ?', [campId]));
+  })
+);
+
+// ======================== VALIDADOR / BAIXA DE VOUCHERS (BILHETERIA / BALCÃO) ========================
+
+parceirosPortalRouter.get(
+  '/vouchers',
+  exigirParceiro,
+  wrap(async (req, res) => {
+    const pid = req.parceiroUser.parceiro_id;
+    const rows = await database.all(
+      `SELECT rp.*, pr.nome AS premio_nome, j.nome AS jogador_nome
+       FROM resgates_premios rp
+       JOIN premios pr ON pr.id = rp.premio_id
+       JOIN jogadores j ON j.id = rp.jogador_id
+       WHERE pr.parceiro_id = ?
+       ORDER BY rp.id DESC`,
+      [pid]
+    );
+    res.json(
+      rows.map((r) => ({
+        id: Number(r.id),
+        codigo_voucher: r.codigo_voucher,
+        premio_nome: r.premio_nome,
+        ganhador_mascarado: mascararNome(r.jogador_nome),
+        status: r.status,
+        criado_em: r.criado_em,
+      }))
+    );
+  })
+);
+
+parceirosPortalRouter.post(
+  '/vouchers/validar',
+  exigirParceiro,
+  wrap(async (req, res) => {
+    const pid = req.parceiroUser.parceiro_id;
+    const codigo = String(req.body?.codigo || '').trim().toUpperCase();
+    if (!codigo) {
+      res.status(400).json({ erro: 'Informe ou escaneie o código do voucher (ex.: ART-897539).' });
+      return;
+    }
+
+    const voucher = await database.get(
+      `SELECT rp.*, pr.nome AS premio_nome, pr.parceiro_id, j.nome AS jogador_nome
+       FROM resgates_premios rp
+       JOIN premios pr ON pr.id = rp.premio_id
+       JOIN jogadores j ON j.id = rp.jogador_id
+       WHERE upper(rp.codigo_voucher) = ?`,
+      [codigo]
+    );
+
+    if (!voucher) {
+      res.status(404).json({ erro: `Voucher "${codigo}" não encontrado no sistema.` });
+      return;
+    }
+    if (Number(voucher.parceiro_id) !== pid) {
+      res.status(403).json({ erro: 'Este voucher pertence a outro parceiro cultural.' });
+      return;
+    }
+    if (voucher.status === 'UTILIZADO') {
+      res.status(409).json({
+        erro: `Voucher "${codigo}" JÁ FOI UTILIZADO anteriormente! Uso duplicado bloqueado.`,
+      });
+      return;
+    }
+
+    await database.run("UPDATE resgates_premios SET status = 'UTILIZADO' WHERE id = ?", [voucher.id]);
+    res.json({
+      ok: true,
+      codigo_voucher: voucher.codigo_voucher,
+      premio_nome: voucher.premio_nome,
+      ganhador_mascarado: mascararNome(voucher.jogador_nome),
+      status: 'UTILIZADO',
+      mensagem: 'Voucher validado e baixado com sucesso na bilheteria!',
+    });
+  })
+);

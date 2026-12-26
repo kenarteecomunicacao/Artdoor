@@ -337,6 +337,83 @@ export function initDatabase() {
       status TEXT NOT NULL DEFAULT 'RESGATADO',
       criado_em TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS anunciantes_contas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tipo TEXT NOT NULL DEFAULT 'anunciante_direto',
+      razao_social TEXT NOT NULL,
+      nome_fantasia TEXT NOT NULL,
+      cnpj TEXT DEFAULT '',
+      email TEXT NOT NULL UNIQUE,
+      senha_hash TEXT NOT NULL,
+      telefone TEXT DEFAULT '',
+      responsavel TEXT DEFAULT '',
+      ativo INTEGER NOT NULL DEFAULT 1,
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS anunciantes_clientes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conta_id INTEGER NOT NULL REFERENCES anunciantes_contas(id) ON DELETE CASCADE,
+      nome_marca TEXT NOT NULL,
+      cnpj TEXT DEFAULT '',
+      segmento TEXT DEFAULT '',
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS campanhas_anunciantes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conta_id INTEGER NOT NULL REFERENCES anunciantes_contas(id) ON DELETE CASCADE,
+      cliente_id INTEGER REFERENCES anunciantes_clientes(id) ON DELETE SET NULL,
+      cidade_id INTEGER NOT NULL REFERENCES cidades(id) ON DELETE CASCADE,
+      mostra_id INTEGER NOT NULL REFERENCES mostras(id) ON DELETE CASCADE,
+      titulo TEXT NOT NULL,
+      tipo_periodo TEXT NOT NULL DEFAULT 'rodadas',
+      rodadas_ids_json TEXT NOT NULL DEFAULT '[]',
+      pontos_ids_json TEXT NOT NULL DEFAULT '[]',
+      qtd_pontos INTEGER NOT NULL DEFAULT 0,
+      qtd_rodadas INTEGER NOT NULL DEFAULT 1,
+      valor_unitario REAL NOT NULL DEFAULT 50,
+      desconto_percentual REAL NOT NULL DEFAULT 0,
+      valor_total REAL NOT NULL DEFAULT 0,
+      anuncio_titulo TEXT NOT NULL DEFAULT '',
+      criativo_url TEXT DEFAULT '',
+      cta_url TEXT DEFAULT 'https://www.artdoor.com.br',
+      status_criativo TEXT NOT NULL DEFAULT 'pendente_aprovacao',
+      motivo_recusa TEXT DEFAULT '',
+      status_pagamento TEXT NOT NULL DEFAULT 'aguardando_pagamento',
+      bolepix_codigo TEXT DEFAULT '',
+      bolepix_pix_copia_cola TEXT DEFAULT '',
+      bolepix_vencimento TEXT DEFAULT '',
+      nfse_numero TEXT DEFAULT '',
+      nfse_emitida_em TEXT DEFAULT '',
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS parceiros_contas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      parceiro_id INTEGER NOT NULL REFERENCES parceiros(id) ON DELETE CASCADE,
+      email TEXT NOT NULL UNIQUE,
+      senha_hash TEXT NOT NULL,
+      ativo INTEGER NOT NULL DEFAULT 1,
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS campanhas_parceiros (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      parceiro_id INTEGER NOT NULL REFERENCES parceiros(id) ON DELETE CASCADE,
+      premio_id INTEGER REFERENCES premios(id) ON DELETE SET NULL,
+      cidade_id INTEGER NOT NULL REFERENCES cidades(id) ON DELETE CASCADE,
+      mostra_id INTEGER NOT NULL REFERENCES mostras(id) ON DELETE CASCADE,
+      rodada_id INTEGER NOT NULL REFERENCES rodadas(id) ON DELETE CASCADE,
+      pontos_ids_json TEXT NOT NULL DEFAULT '[]',
+      anuncio_titulo TEXT NOT NULL DEFAULT '',
+      criativo_url TEXT DEFAULT '',
+      cta_url TEXT DEFAULT 'https://www.artdoor.com.br',
+      status_criativo TEXT NOT NULL DEFAULT 'pendente_aprovacao',
+      motivo_recusa TEXT DEFAULT '',
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Migração segura para bancos locais já criados antes da coluna distribuicao_grupos_em
