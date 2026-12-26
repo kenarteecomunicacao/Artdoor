@@ -23,8 +23,13 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   return data as T;
 }
 
-export async function uploadCriativo(file: File): Promise<{ url: string }> {
+export async function uploadCriativo(file: File): Promise<{ url: string; tamanho_bytes?: number; mimetype?: string }> {
   const fd = new FormData();
   fd.append('arquivo', file);
   return api('/api/anunciantes/upload', { method: 'POST', body: fd });
+}
+
+export async function consultarCnpj(cnpj: string) {
+  const limpo = cnpj.replace(/\D/g, '');
+  return api(`/api/cnpj/${limpo}`);
 }

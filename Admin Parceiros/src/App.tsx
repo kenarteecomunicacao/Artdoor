@@ -10,12 +10,24 @@ import {
   Upload,
   Plus,
   ShieldCheck,
+  ShieldAlert,
+  Search,
+  Sparkles,
 } from 'lucide-react';
-import { api, getToken, setToken, uploadArte } from './api';
+import { api, consultarCnpj, getToken, setToken, uploadArte } from './api';
 import { SelectPointsMap, type PontoDisponivel } from './components/SelectPointsMap';
 import { PreviewCard3D } from './components/PreviewCard3D';
 
 type Aba = 'vouchers' | 'premios' | 'pontos' | 'relatorios';
+
+function mascararCnpj(v: string): string {
+  const d = v.replace(/\D/g, '').slice(0, 14);
+  if (d.length <= 2) return d;
+  if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
+  if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;
+  if (d.length <= 12) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8)}`;
+  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+}
 
 export const App: React.FC = () => {
   const [parceiro, setParceiro] = useState<any>(null);
@@ -23,7 +35,22 @@ export const App: React.FC = () => {
   const [modoAuth, setModoAuth] = useState<'login' | 'cadastro'>('login');
   const [authErro, setAuthErro] = useState('');
   const [loginForm, setLoginForm] = useState({ email: 'parcerias@tca.ba.gov.br', senha: 'artdoor2026' });
-  const [cadForm, setCadForm] = useState({ nome: '', tipo_nome: 'Teatro', email: '', senha: '', telefone: '' });
+  const [cadForm, setCadForm] = useState({
+    cnpj: '',
+    razao_social: '',
+    nome: '',
+    situacao_cadastral: '',
+    cnae_principal: '',
+    cnaes_secundarios: [] as Array<{ codigo: string; descricao: string }>,
+    endereco_completo: '',
+    tipo_nome: 'Teatro',
+    email: '',
+    senha: '',
+    telefone: '',
+  });
+  const [cnpjInfo, setCnpjInfo] = useState<any>(null);
+  const [buscandoCnpj, setBuscandoCnpj] = useState(false);
+  const [cnpjErro, setCnpjErro] = useState('');
 
   const [aba, setAba] = useState<Aba>('vouchers');
   const [resumo, setResumo] = useState<any>(null);
@@ -93,9 +120,48 @@ export const App: React.FC = () => {
     }
   }
 
+  async function buscarCnpjParceiro(cnpjRaw?: string) {
+    const alvo = (cnpjRaw ?? cadForm.cnpj).replace(/\D/g, '');
+    if (alvo.length !== 14) {
+      setCnpjErro('Informe os 14 dígitos do CNPJ para consultar.');
+      return;
+    }
+    setBuscandoCnpj(true);
+    setCnpjErro('');
+    setAuthErro('');
+    try {
+      const dados = await consultarCnpj(alvo);
+      setCnpjInfo(dados);
+      setCadForm((prev) => ({
+        ...prev,
+        cnpj: dados.cnpj,
+        razao_social: dados.razao_social || prev.razao_social,
+        nome: dados.nome_fantasia || dados.razao_social || prev.nome,
+        situacao_cadastral: dados.situacao_cadastral,
+        cnae_principal: dados.cnae_principal?.codigo
+          ? `${dados.cnae_principal.codigo} - ${dados.cnae_principal.descricao}`
+          : '',
+        cnaes_secundarios: dados.cnaes_secundarios || [],
+        endereco_completo: dados.endereco?.completo || '',
+        telefone: dados.telefone || prev.telefone,
+        email: prev.email || dados.email || '',
+        tipo_nome: dados.sugere_tipo_parceiro || prev.tipo_nome,
+      }));
+    } catch (err: any) {
+      setCnpjInfo(null);
+      setCnpjErro(err.message);
+    } finally {
+      setBuscandoCnpj(false);
+    }
+  }
+
   async function handleCadastro(e: React.FormEvent) {
     e.preventDefault();
     setAuthErro('');
+    if (cnpjInfo && !cnpjInfo.ativa) {
+      setAuthErro(`Cadastro bloqueado: CNPJ com situação "${cnpjInfo.situacao_cadastral}" na Receita Federal.`);
+      return;
+    }
     try {
       const res = await api('/api/parceiros-portal/cadastro', { method: 'POST', body: JSON.stringify(cadForm) });
       setToken(res.token);
@@ -257,11 +323,117 @@ export const App: React.FC = () => {
               </form>
             ) : (
               <form onSubmit={handleCadastro} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                    CNPJ (preenchimento automático via Receita Federal) *
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      required
+                      placeholder="00.000.000/0000-00"
+                      value={cadForm.cnpj}
+                      onChange={(e) => {
+                        const fmt = mascararCnpj(e.target.value);
+                        setCadForm({ ...cadForm, cnpj: fmt, situacao_cadastral: '' });
+                        setCnpjInfo(null);
+                        setCnpjErro('');
+                        if (fmt.replace(/\D/g, '').length === 14) {
+                          buscarCnpjParceiro(fmt);
+                        }
+                      }}
+                      className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"
+                    />
+                    <button
+                      type="button"
+                      disabled={buscandoCnpj}
+                      onClick={() => buscarCnpjParceiro()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1E2C3E] hover:bg-[#0088CC] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      {buscandoCnpj ? 'Buscando...' : 'Buscar CNPJ'}
+                    </button>
+                  </div>
+                </div>
+
+                {cnpjErro && (
+                  <div className="text-xs text-[#E04428] bg-red-50 border border-red-200 rounded-xl p-2.5 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" /> {cnpjErro}
+                  </div>
+                )}
+
+                {cnpjInfo && (
+                  <div
+                    className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                      cnpjInfo.ativa
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                        : 'bg-red-50 border-red-300 text-red-900'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                      <span className="inline-flex items-center gap-1.5">
+                        {cnpjInfo.ativa ? (
+                          <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <ShieldAlert className="w-4 h-4 text-red-600" />
+                        )}
+                        Situação Cadastral: {cnpjInfo.situacao_cadastral}
+                      </span>
+                      <span className="text-[10px] opacity-75">Receita Federal ({cnpjInfo.fonte})</span>
+                    </div>
+                    {!cnpjInfo.ativa && (
+                      <div className="font-bold text-red-700">
+                        Cadastro bloqueado: apenas instituições com CNPJ ATIVO podem ser parceiras do ArtDoor.
+                      </div>
+                    )}
+                    {cnpjInfo.cnae_principal?.codigo && (
+                      <div>
+                        <strong>CNAE Principal:</strong> {cnpjInfo.cnae_principal.codigo} — {cnpjInfo.cnae_principal.descricao}
+                      </div>
+                    )}
+                    {cnpjInfo.cnaes_secundarios?.length > 0 && (
+                      <details className="text-[11px]">
+                        <summary className="cursor-pointer font-semibold underline">
+                          Ver {cnpjInfo.cnaes_secundarios.length} CNAE(s) secundário(s)
+                        </summary>
+                        <ul className="mt-1 space-y-0.5 pl-3 list-disc">
+                          {cnpjInfo.cnaes_secundarios.slice(0, 6).map((c: any, idx: number) => (
+                            <li key={idx}>
+                              {c.codigo} — {c.descricao}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    {cnpjInfo.endereco?.completo && (
+                      <div>
+                        <strong>Endereço:</strong> {cnpjInfo.endereco.completo}
+                      </div>
+                    )}
+                    {cnpjInfo.sugere_tipo_parceiro && cnpjInfo.ativa && (
+                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]">
+                        <Sparkles className="w-3 h-3" /> Categoria sugerida pelo CNAE: {cnpjInfo.sugere_tipo_parceiro}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <input
                   required
-                  placeholder="Nome do espaço / parceiro *"
+                  placeholder="Nome do espaço / parceiro (Fantasia) *"
                   value={cadForm.nome}
                   onChange={(e) => setCadForm({ ...cadForm, nome: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  placeholder="Razão Social"
+                  value={cadForm.razao_social}
+                  onChange={(e) => setCadForm({ ...cadForm, razao_social: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  placeholder="Endereço completo"
+                  value={cadForm.endereco_completo}
+                  onChange={(e) => setCadForm({ ...cadForm, endereco_completo: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
                 <select
@@ -273,28 +445,31 @@ export const App: React.FC = () => {
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
-                <input
-                  required
-                  type="email"
-                  placeholder="E-mail *"
-                  value={cadForm.email}
-                  onChange={(e) => setCadForm({ ...cadForm, email: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-                <input
-                  required
-                  type="password"
-                  placeholder="Crie uma senha *"
-                  value={cadForm.senha}
-                  onChange={(e) => setCadForm({ ...cadForm, senha: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    required
+                    type="email"
+                    placeholder="E-mail *"
+                    value={cadForm.email}
+                    onChange={(e) => setCadForm({ ...cadForm, email: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                  <input
+                    required
+                    type="password"
+                    placeholder="Crie uma senha *"
+                    value={cadForm.senha}
+                    onChange={(e) => setCadForm({ ...cadForm, senha: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
                 {authErro && <div className="text-xs text-[#E04428] bg-red-50 border border-red-200 rounded-xl p-3">{authErro}</div>}
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-[#0088CC] text-white font-bold text-sm cursor-pointer"
+                  disabled={Boolean(cnpjInfo && !cnpjInfo.ativa)}
+                  className="w-full py-2.5 rounded-xl bg-[#0088CC] hover:bg-[#0074AD] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer"
                 >
-                  Cadastrar Parceiro Cultural
+                  {cnpjInfo && !cnpjInfo.ativa ? 'Cadastro Bloqueado (CNPJ Inativo)' : 'Cadastrar Parceiro Cultural'}
                 </button>
               </form>
             )}

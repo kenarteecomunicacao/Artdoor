@@ -7,9 +7,13 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { database, isPostgres, withTransaction } from '../database.js';
 import { JWT_SECRET } from '../middleware/auth.js';
+import { consultarCnpjReceita, formatarCnpj, limparCnpj, validarCnpj } from '../utils/cnpj.js';
 
 export const anunciantesRouter = Router();
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
+
+const TIPOS_CRIATIVO_ACEITOS = new Set(['image/png', 'image/webp', 'image/jpeg', 'image/jpg']);
+const TAMANHO_MAX_CRIATIVO_BYTES = 2 * 1024 * 1024; // 2 MB
 
 const uploadsDir = path.resolve(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
@@ -21,7 +25,14 @@ const upload = multer({
       cb(null, `anuncio_${Date.now()}_${safe}`);
     },
   }),
-  limits: { fileSize: 20 * 1024 * 1024 },
+  limits: { fileSize: TAMANHO_MAX_CRIATIVO_BYTES },
+  fileFilter: (_req, file, cb) => {
+    if (!TIPOS_CRIATIVO_ACEITOS.has(file.mimetype.toLowerCase())) {
+      cb(new Error('Formato não suportado. Envie uma imagem PNG, WEBP ou JPG.'));
+      return;
+    }
+    cb(null, true);
+  },
 });
 
 interface ContaPayload {
@@ -73,6 +84,99 @@ function safeJson(raw: string): any[] {
   }
 }
 
+function addDaysIso(isoDate: string, days: number): string {
+  const base = new Date(`${isoDate.slice(0, 10)}T12:00:00Z`);
+  base.setUTCDate(base.getUTCDate() + days);
+  return base.toISOString().slice(0, 10);
+}
+
+const MESES_SIGLA = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+
+function mesAnoSigla(isoDate: string): string {
+  const d = new Date(`${isoDate.slice(0, 10)}T12:00:00Z`);
+  const mes = MESES_SIGLA[d.getUTCMonth()] || 'JAN';
+  const ano = String(d.getUTCFullYear()).slice(-2);
+  return `${mes}${ano}`;
+}
+
+async function garantirProximaMostra(cidade: any, mostraAtual: any, rodadasAtuais: any[]) {
+  // Verifica se já existe uma próxima Mostra cadastrada (planejada ou posterior à atual)
+  const existente = await database.get(
+    `SELECT * FROM mostras
+     WHERE cidade_id = ? AND id <> ? AND (status = 'planejada' OR data_inicio > ?)
+     ORDER BY data_inicio ASC, id ASC LIMIT 1`,
+    [Number(cidade.id), Number(mostraAtual.id), String(mostraAtual.data_inicio || '')]
+  );
+
+  if (existente) {
+    const rodadasExist = await database.all('SELECT * FROM rodadas WHERE mostra_id = ? ORDER BY numero ASC', [existente.id]);
+    return { mostra: existente, rodadas: rodadasExist };
+  }
+
+  // Cria automaticamente a próxima Mostra planejada (13 rodadas consecutivas) quando a atual entra na última rodada
+  const ultimaDataFim =
+    rodadasAtuais[rodadasAtuais.length - 1]?.data_fim ||
+    mostraAtual.data_fim ||
+    new Date().toISOString().slice(0, 10);
+  const inicioProxima = addDaysIso(ultimaDataFim, 1);
+  const fimProxima = addDaysIso(inicioProxima, 13 * 7 - 1);
+
+  const prefixoCidade = String(cidade.codigo || cidade.nome?.slice(0, 3) || 'ART').toUpperCase();
+  const totalMostras = Number(
+    (await database.get('SELECT COUNT(*) AS n FROM mostras WHERE cidade_id = ?', [Number(cidade.id)]))?.n || 1
+  );
+  const seq = String(totalMostras + 1).padStart(2, '0');
+  const tagIni = mesAnoSigla(inicioProxima);
+  const tagFim = mesAnoSigla(fimProxima);
+  const codigo = `${prefixoCidade} ${seq} ${tagIni} - ${tagFim}`;
+  const titulo = `Mostra ${seq} — ${cidade.nome} (${tagIni} a ${tagFim})`;
+
+  const novaMostraId = await withTransaction(async (tx) => {
+    const mInfo = await tx.run(
+      `INSERT INTO mostras (cidade_id, codigo, titulo, data_inicio, data_fim, status)
+       VALUES (?, ?, ?, ?, ?, 'planejada')`,
+      [Number(cidade.id), codigo, titulo, inicioProxima, fimProxima]
+    );
+    const mid = mInfo.lastInsertRowid;
+    for (let i = 1; i <= 13; i++) {
+      const rIni = addDaysIso(inicioProxima, (i - 1) * 7);
+      const rFim = addDaysIso(rIni, 6);
+      const rCod = `${String(i).padStart(2, '0')}-13/${tagIni}`;
+      await tx.run(
+        `INSERT INTO rodadas (mostra_id, numero, codigo, data_inicio, data_fim)
+         VALUES (?, ?, ?, ?, ?)`,
+        [mid, i, rCod, rIni, rFim]
+      );
+    }
+    return mid;
+  });
+
+  const mostraCriada = await database.get('SELECT * FROM mostras WHERE id = ?', [novaMostraId]);
+  const rodadasCriadas = await database.all('SELECT * FROM rodadas WHERE mostra_id = ? ORDER BY numero ASC', [novaMostraId]);
+  return { mostra: mostraCriada, rodadas: rodadasCriadas };
+}
+
+function resumirMostra(m: any, rodadas: any[], ehProxima: boolean) {
+  const dataInicio = rodadas[0]?.data_inicio || m.data_inicio || '';
+  const dataFim = rodadas[rodadas.length - 1]?.data_fim || m.data_fim || '';
+  return {
+    id: Number(m.id),
+    codigo: m.codigo,
+    titulo: m.titulo,
+    status: m.status,
+    data_inicio: dataInicio,
+    data_fim: dataFim,
+    total_rodadas: rodadas.length,
+    eh_proxima: ehProxima,
+    rodadas: rodadas.map((r) => ({
+      ...r,
+      id: Number(r.id),
+      mostra_id: Number(r.mostra_id),
+      numero: Number(r.numero),
+    })),
+  };
+}
+
 // ======================== AUTH ========================
 
 anunciantesRouter.post(
@@ -83,15 +187,66 @@ anunciantesRouter.post(
       razao_social,
       nome_fantasia,
       cnpj = '',
+      situacao_cadastral = '',
+      cnae_principal = '',
+      cnaes_secundarios = [],
+      endereco_completo = '',
+      cep = '',
+      municipio = '',
+      uf = '',
       email,
       senha,
       telefone = '',
       responsavel = '',
     } = req.body ?? {};
-    if (!razao_social || !email || !senha) {
-      res.status(400).json({ erro: 'Razão social, e-mail e senha são obrigatórios.' });
+
+    if (!razao_social || !email || !senha || !cnpj) {
+      res.status(400).json({ erro: 'CNPJ, razão social, e-mail e senha são obrigatórios.' });
       return;
     }
+
+    const cnpjLimpo = limparCnpj(cnpj);
+    if (!validarCnpj(cnpjLimpo)) {
+      res.status(400).json({ erro: 'CNPJ inválido. Verifique os 14 dígitos informados.' });
+      return;
+    }
+
+    // Valida situação cadastral (bloqueia CNPJs não-ativos!)
+    let situacaoFinal = String(situacao_cadastral || '').toUpperCase().trim();
+    let cnaeFinal = String(cnae_principal || '').trim();
+    let cnaesSecFinal = Array.isArray(cnaes_secundarios) ? cnaes_secundarios : [];
+    let enderecoFinal = String(endereco_completo || '').trim();
+    let cepFinal = String(cep || '').trim();
+    let municipioFinal = String(municipio || '').trim();
+    let ufFinal = String(uf || '').trim();
+
+    if (!situacaoFinal) {
+      try {
+        const receita = await consultarCnpjReceita(cnpjLimpo);
+        situacaoFinal = receita.situacao_cadastral;
+        if (!cnaeFinal && receita.cnae_principal.codigo) {
+          cnaeFinal = `${receita.cnae_principal.codigo} - ${receita.cnae_principal.descricao}`;
+        }
+        if (cnaesSecFinal.length === 0) cnaesSecFinal = receita.cnaes_secundarios;
+        if (!enderecoFinal) enderecoFinal = receita.endereco.completo;
+        if (!cepFinal) cepFinal = receita.endereco.cep;
+        if (!municipioFinal) municipioFinal = receita.endereco.municipio;
+        if (!ufFinal) ufFinal = receita.endereco.uf;
+      } catch {
+        res.status(400).json({
+          erro: 'Clique em "Buscar CNPJ" antes de concluir o cadastro para validarmos a situação ativa na Receita Federal.',
+        });
+        return;
+      }
+    }
+
+    if (situacaoFinal !== 'ATIVA') {
+      res.status(400).json({
+        erro: `Cadastro bloqueado: o CNPJ informado está com situação cadastral "${situacaoFinal}" na Receita Federal. Apenas empresas com CNPJ ATIVO podem se cadastrar no ArtDoor.`,
+      });
+      return;
+    }
+
     const emailNorm = String(email).trim().toLowerCase();
     const exists = await database.get('SELECT id FROM anunciantes_contas WHERE lower(email) = ?', [emailNorm]);
     if (exists) {
@@ -101,10 +256,30 @@ anunciantesRouter.post(
     const hash = bcrypt.hashSync(String(senha), 10);
     const tipoNorm = tipo === 'agencia' ? 'agencia' : 'anunciante_direto';
     const fantasia = String(nome_fantasia || razao_social).trim();
+    const cnpjFmt = formatarCnpj(cnpjLimpo);
+
     const info = await database.run(
-      `INSERT INTO anunciantes_contas (tipo, razao_social, nome_fantasia, cnpj, email, senha_hash, telefone, responsavel)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [tipoNorm, String(razao_social).trim(), fantasia, cnpj, emailNorm, hash, telefone, responsavel]
+      `INSERT INTO anunciantes_contas
+        (tipo, razao_social, nome_fantasia, cnpj, situacao_cadastral, cnae_principal, cnaes_secundarios_json,
+         endereco_completo, cep, municipio, uf, email, senha_hash, telefone, responsavel)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        tipoNorm,
+        String(razao_social).trim(),
+        fantasia,
+        cnpjFmt,
+        situacaoFinal,
+        cnaeFinal,
+        JSON.stringify(cnaesSecFinal),
+        enderecoFinal,
+        cepFinal,
+        municipioFinal,
+        ufFinal,
+        emailNorm,
+        hash,
+        telefone,
+        responsavel,
+      ]
     );
     const payload: ContaPayload = {
       id: info.lastInsertRowid,
@@ -114,7 +289,17 @@ anunciantesRouter.post(
       escopo: 'anunciante',
     };
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '12h' });
-    res.status(201).json({ token, conta: payload });
+    res.status(201).json({
+      token,
+      conta: {
+        ...payload,
+        razao_social: String(razao_social).trim(),
+        cnpj: cnpjFmt,
+        situacao_cadastral: situacaoFinal,
+        cnae_principal: cnaeFinal,
+        endereco_completo: enderecoFinal,
+      },
+    });
   })
 );
 
@@ -146,6 +331,9 @@ anunciantesRouter.post(
         ...payload,
         razao_social: conta.razao_social,
         cnpj: conta.cnpj,
+        situacao_cadastral: conta.situacao_cadastral || 'ATIVA',
+        cnae_principal: conta.cnae_principal || '',
+        endereco_completo: conta.endereco_completo || '',
         responsavel: conta.responsavel,
       },
     });
@@ -157,19 +345,36 @@ anunciantesRouter.get(
   exigirAnunciante,
   wrap(async (req, res) => {
     const conta = await database.get(
-      'SELECT id, tipo, razao_social, nome_fantasia, cnpj, email, telefone, responsavel, criado_em FROM anunciantes_contas WHERE id = ?',
+      `SELECT id, tipo, razao_social, nome_fantasia, cnpj, situacao_cadastral, cnae_principal, endereco_completo,
+              cep, municipio, uf, email, telefone, responsavel, criado_em
+       FROM anunciantes_contas WHERE id = ?`,
       [req.conta.id]
     );
     res.json({ conta });
   })
 );
 
-anunciantesRouter.post('/upload', exigirAnunciante, upload.single('arquivo'), (req, res) => {
-  if (!req.file) {
-    res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
-    return;
-  }
-  res.json({ url: `/uploads/${req.file.filename}`, nome_original: req.file.originalname });
+anunciantesRouter.post('/upload', exigirAnunciante, (req, res) => {
+  upload.single('arquivo')(req, res, (err: any) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(400).json({ erro: 'O arquivo excede o tamanho máximo permitido de 2 MB.' });
+        return;
+      }
+      res.status(400).json({ erro: err.message || 'Falha no upload do criativo.' });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
+      return;
+    }
+    res.json({
+      url: `/uploads/${req.file.filename}`,
+      nome_original: req.file.originalname,
+      tamanho_bytes: req.file.size,
+      mimetype: req.file.mimetype,
+    });
+  });
 });
 
 // ======================== CLIENTES / MARCAS (AGÊNCIAS) ========================
@@ -189,14 +394,47 @@ anunciantesRouter.post(
   '/clientes',
   exigirAnunciante,
   wrap(async (req, res) => {
-    const { nome_marca, cnpj = '', segmento = '' } = req.body ?? {};
+    const {
+      nome_marca,
+      razao_social = '',
+      cnpj = '',
+      situacao_cadastral = 'ATIVA',
+      cnae_principal = '',
+      endereco_completo = '',
+      segmento = '',
+    } = req.body ?? {};
     if (!nome_marca) {
       res.status(400).json({ erro: 'Informe o nome da marca/cliente.' });
       return;
     }
+    let cnpjFmt = cnpj;
+    if (cnpj && limparCnpj(cnpj).length > 0) {
+      if (!validarCnpj(cnpj)) {
+        res.status(400).json({ erro: 'CNPJ do cliente inválido. Verifique os 14 dígitos.' });
+        return;
+      }
+      cnpjFmt = formatarCnpj(cnpj);
+      const sit = String(situacao_cadastral || 'ATIVA').toUpperCase().trim();
+      if (sit !== 'ATIVA') {
+        res.status(400).json({
+          erro: `Cadastro de cliente bloqueado: o CNPJ está com situação "${sit}" na Receita Federal. Apenas empresas ATIVAS são aceitas.`,
+        });
+        return;
+      }
+    }
     const info = await database.run(
-      'INSERT INTO anunciantes_clientes (conta_id, nome_marca, cnpj, segmento) VALUES (?, ?, ?, ?)',
-      [req.conta.id, String(nome_marca).trim(), cnpj, segmento]
+      `INSERT INTO anunciantes_clientes (conta_id, nome_marca, razao_social, cnpj, situacao_cadastral, cnae_principal, endereco_completo, segmento)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.conta.id,
+        String(nome_marca).trim(),
+        String(razao_social).trim(),
+        cnpjFmt,
+        String(situacao_cadastral || 'ATIVA').toUpperCase().trim(),
+        String(cnae_principal).trim(),
+        String(endereco_completo).trim(),
+        segmento,
+      ]
     );
     res.status(201).json(await database.get('SELECT * FROM anunciantes_clientes WHERE id = ?', [info.lastInsertRowid]));
   })
@@ -210,20 +448,61 @@ anunciantesRouter.get(
   wrap(async (req, res) => {
     const cidades = await database.all('SELECT id, nome, codigo FROM cidades ORDER BY nome ASC');
     const cidadeId = Number(req.query.cidade_id || cidades[0]?.id || 1);
+    const cidadeAtual = cidades.find((c) => Number(c.id) === cidadeId) || cidades[0];
 
-    const mostra =
+    const mostraAtiva =
       (await database.get("SELECT * FROM mostras WHERE cidade_id = ? AND status = 'ativa' ORDER BY id DESC LIMIT 1", [cidadeId])) ||
       (await database.get('SELECT * FROM mostras WHERE cidade_id = ? ORDER BY id DESC LIMIT 1', [cidadeId]));
 
-    const rodadas = mostra
-      ? await database.all('SELECT * FROM rodadas WHERE mostra_id = ? ORDER BY numero ASC', [mostra.id])
+    const rodadasAtuais = mostraAtiva
+      ? await database.all('SELECT * FROM rodadas WHERE mostra_id = ? ORDER BY numero ASC', [mostraAtiva.id])
       : [];
 
     const rodadaIdsQuery = String(req.query.rodada_ids || '')
       .split(',')
       .map(Number)
       .filter((n) => Number.isFinite(n) && n > 0);
-    const rodadasAlvo = rodadaIdsQuery.length > 0 ? rodadaIdsQuery : rodadas[0] ? [Number(rodadas[0].id)] : [];
+
+    const hojeIso = new Date().toISOString().slice(0, 10);
+    const ultimaRodadaAtual = rodadasAtuais[rodadasAtuais.length - 1];
+    const emUltimaRodada = Boolean(
+      ultimaRodadaAtual &&
+        (hojeIso >= String(ultimaRodadaAtual.data_inicio || '') || rodadaIdsQuery.includes(Number(ultimaRodadaAtual.id)))
+    );
+
+    const mostrasDisponiveis: any[] = [];
+    if (mostraAtiva) {
+      mostrasDisponiveis.push(resumirMostra(mostraAtiva, rodadasAtuais, false));
+    }
+
+    // Verifica se já existe próxima Mostra planejada ou se estamos na última rodada da Mostra atual
+    let proximaMostraObj: any = null;
+    if (mostraAtiva && cidadeAtual) {
+      const proximaExistente = await database.get(
+        `SELECT * FROM mostras
+         WHERE cidade_id = ? AND id <> ? AND (status = 'planejada' OR data_inicio > ?)
+         ORDER BY data_inicio ASC, id ASC LIMIT 1`,
+        [cidadeId, Number(mostraAtiva.id), String(mostraAtiva.data_inicio || '')]
+      );
+      if (proximaExistente || emUltimaRodada) {
+        const prox = await garantirProximaMostra(cidadeAtual, mostraAtiva, rodadasAtuais);
+        if (prox.mostra) {
+          proximaMostraObj = resumirMostra(prox.mostra, prox.rodadas, true);
+          mostrasDisponiveis.push(proximaMostraObj);
+        }
+      }
+    }
+
+    const mostraIdQuery = Number(req.query.mostra_id || 0);
+    const mostraSelecionada =
+      mostrasDisponiveis.find((m) => m.id === mostraIdQuery) || mostrasDisponiveis[0] || null;
+
+    const rodadasAlvo =
+      rodadaIdsQuery.length > 0
+        ? rodadaIdsQuery
+        : mostraSelecionada?.rodadas?.[0]
+        ? [Number(mostraSelecionada.rodadas[0].id)]
+        : [];
 
     // Busca reservas existentes nessas rodadas (tanto de anunciantes quanto de parceiros!)
     const ocupadosMap = new Map<number, string>(); // ponto_id -> 'reservado' | 'indisponivel'
@@ -236,7 +515,6 @@ anunciantesRouter.get(
       for (const r of reservas) {
         const pid = Number(r.ponto_id);
         const st = r.status === 'reservado' ? 'reservado' : 'indisponivel';
-        // indisponivel prevalece sobre reservado
         if (ocupadosMap.get(pid) !== 'indisponivel') {
           ocupadosMap.set(pid, st);
         }
@@ -268,8 +546,11 @@ anunciantesRouter.get(
     res.json({
       cidades: cidades.map((c) => ({ ...c, id: Number(c.id) })),
       cidade_id: cidadeId,
-      mostra: mostra ? { id: Number(mostra.id), codigo: mostra.codigo, titulo: mostra.titulo } : null,
-      rodadas: rodadas.map((r) => ({ ...r, id: Number(r.id) })),
+      em_ultima_rodada: emUltimaRodada,
+      mostra: mostraSelecionada,
+      proxima_mostra: proximaMostraObj,
+      mostras_disponiveis: mostrasDisponiveis,
+      rodadas: mostraSelecionada?.rodadas || [],
       regras_comerciais: {
         valor_padrao_ponto: valorPadrao,
         min_pontos_contratacao: minPontos,
@@ -302,7 +583,8 @@ anunciantesRouter.get(
   exigirAnunciante,
   wrap(async (req, res) => {
     const rows = await database.all(
-      `SELECT ca.*, cl.nome_marca AS cliente_nome, ci.nome AS cidade_nome, m.codigo AS mostra_codigo
+      `SELECT ca.*, cl.nome_marca AS cliente_nome, ci.nome AS cidade_nome, m.codigo AS mostra_codigo,
+              m.data_inicio AS mostra_data_inicio, m.data_fim AS mostra_data_fim
        FROM campanhas_anunciantes ca
        LEFT JOIN anunciantes_clientes cl ON cl.id = ca.cliente_id
        LEFT JOIN cidades ci ON ci.id = ca.cidade_id
@@ -367,6 +649,12 @@ anunciantesRouter.post(
       return;
     }
 
+    const ctaLimpa = String(cta_url || '').trim();
+    if (ctaLimpa && !/^https:\/\/[^\s]+$/i.test(ctaLimpa)) {
+      res.status(400).json({ erro: 'O link de destino (CTA) deve ser uma URL segura começando com https://.' });
+      return;
+    }
+
     // Verifica concorrência (nenhum ponto pode já estar reservado/indisponível nessas rodadas)
     const phPts = pts.map(() => '?').join(',');
     const phRds = rds.map(() => '?').join(',');
@@ -416,7 +704,7 @@ anunciantesRouter.post(
           valorTotal,
           String(anuncio_titulo).trim(),
           criativo_url,
-          cta_url,
+          ctaLimpa || 'https://www.artdoor.com.br',
           linhaDigitavel,
           pixCopiaCola,
           venc,
@@ -468,7 +756,7 @@ anunciantesRouter.post(
   })
 );
 
-// Simula vencimento de boleto sem pagamento (libera pontos automaticamente!)
+// Ação real do anunciante: cancelar campanha antes do pagamento (libera pontos reservados)
 anunciantesRouter.post(
   '/campanhas/:id/cancelar',
   exigirAnunciante,
@@ -483,7 +771,26 @@ anunciantesRouter.post(
       await tx.run("UPDATE campanhas_anunciantes SET status_pagamento = 'cancelado' WHERE id = ?", [id]);
       await tx.run("DELETE FROM reservas_pontos WHERE origem = 'anunciante' AND entidade_id = ?", [id]);
     });
-    res.json({ ok: true });
+    res.json({ ok: true, status_pagamento: 'cancelado' });
+  })
+);
+
+// Simulação de Webhook bancário (Asaas): vencimento do Bolepix sem compensação (libera pontos automaticamente)
+anunciantesRouter.post(
+  '/campanhas/:id/simular-vencimento',
+  exigirAnunciante,
+  wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const camp = await database.get('SELECT * FROM campanhas_anunciantes WHERE id = ? AND conta_id = ?', [id, req.conta.id]);
+    if (!camp) {
+      res.status(404).json({ erro: 'Campanha não encontrada.' });
+      return;
+    }
+    await withTransaction(async (tx) => {
+      await tx.run("UPDATE campanhas_anunciantes SET status_pagamento = 'vencido' WHERE id = ?", [id]);
+      await tx.run("DELETE FROM reservas_pontos WHERE origem = 'anunciante' AND entidade_id = ?", [id]);
+    });
+    res.json({ ok: true, status_pagamento: 'vencido' });
   })
 );
 
@@ -506,7 +813,6 @@ anunciantesRouter.get(
     const totalColetas = Number((await database.get('SELECT COUNT(*) AS n FROM coletas'))?.n || 0);
     const totalCliques = Number((await database.get('SELECT COUNT(*) AS n FROM cliques_links WHERE valido = ?', [boolVal(true)]))?.n || 0);
 
-    // Perfil demográfico agregado (LGPD: nunca individual, exibe quebra percentual)
     const faixas = await database.all(
       "SELECT COALESCE(NULLIF(faixa_etaria, ''), 'Não informado') AS faixa, COUNT(*) AS total FROM jogadores GROUP BY faixa"
     );

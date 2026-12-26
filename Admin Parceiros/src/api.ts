@@ -28,3 +28,8 @@ export async function uploadArte(file: File): Promise<{ url: string }> {
   fd.append('arquivo', file);
   return api('/api/parceiros-portal/upload', { method: 'POST', body: fd });
 }
+
+export async function consultarCnpj(cnpj: string) {
+  const limpo = cnpj.replace(/\D/g, '');
+  return api(`/api/cnpj/${limpo}`);
+}

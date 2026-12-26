@@ -427,6 +427,29 @@ export function initDatabase() {
       `ALTER TABLE jogadores ADD COLUMN notif_prefs_json TEXT NOT NULL DEFAULT '{"obras_proximas":true,"autores_completos":false,"rodadas_premios":true,"quizzes_pesquisas":true}'`
     );
   }
+  const ensureCol = (table: string, col: string, def: string) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (cols.length > 0 && !cols.some((c) => c.name === col)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    }
+  };
+  ensureCol('anunciantes_contas', 'situacao_cadastral', "TEXT DEFAULT 'ATIVA'");
+  ensureCol('anunciantes_contas', 'cnae_principal', "TEXT DEFAULT ''");
+  ensureCol('anunciantes_contas', 'cnaes_secundarios_json', "TEXT DEFAULT '[]'");
+  ensureCol('anunciantes_contas', 'endereco_completo', "TEXT DEFAULT ''");
+  ensureCol('anunciantes_contas', 'cep', "TEXT DEFAULT ''");
+  ensureCol('anunciantes_contas', 'municipio', "TEXT DEFAULT ''");
+  ensureCol('anunciantes_contas', 'uf', "TEXT DEFAULT ''");
+  ensureCol('anunciantes_clientes', 'razao_social', "TEXT DEFAULT ''");
+  ensureCol('anunciantes_clientes', 'situacao_cadastral', "TEXT DEFAULT 'ATIVA'");
+  ensureCol('anunciantes_clientes', 'cnae_principal', "TEXT DEFAULT ''");
+  ensureCol('anunciantes_clientes', 'endereco_completo', "TEXT DEFAULT ''");
+  ensureCol('parceiros', 'cnpj', "TEXT DEFAULT ''");
+  ensureCol('parceiros', 'razao_social', "TEXT DEFAULT ''");
+  ensureCol('parceiros', 'situacao_cadastral', "TEXT DEFAULT 'ATIVA'");
+  ensureCol('parceiros', 'cnae_principal', "TEXT DEFAULT ''");
+  ensureCol('parceiros', 'cnaes_secundarios_json', "TEXT DEFAULT '[]'");
+  ensureCol('parceiros', 'endereco_completo', "TEXT DEFAULT ''");
   // Preenche data de distribuição para cidades que já possuem grupos criados
   db.exec(`
     UPDATE cidades

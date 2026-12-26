@@ -13,6 +13,7 @@ import { mobileRouter } from './routes/mobile.js';
 import { publicoRouter } from './routes/publico.js';
 import { anunciantesRouter } from './routes/anunciantes.js';
 import { parceirosPortalRouter } from './routes/parceiros.js';
+import { consultarCnpjReceita } from './utils/cnpj.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3333);
@@ -68,6 +69,19 @@ app.get('/api/health', (_req, res) => {
     banco: isPostgres ? 'Supabase (PostgreSQL + PostGIS)' : 'SQLite (local)',
   });
 });
+
+// Consulta pública de CNPJ (BrasilAPI + fallback CNPJ.ws) — usada por Admin Anunciantes e Admin Parceiros
+app.get(
+  '/api/cnpj/:cnpj',
+  asyncHandler(async (req, res) => {
+    try {
+      const dados = await consultarCnpjReceita(req.params.cnpj);
+      res.json(dados);
+    } catch (err: any) {
+      res.status(err?.status || 500).json({ erro: err?.message || 'Erro ao consultar CNPJ.' });
+    }
+  })
+);
 
 app.post(
   '/api/auth/login',

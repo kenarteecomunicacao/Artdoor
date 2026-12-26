@@ -6,6 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { database, isPostgres, withTransaction } from '../database.js';
 import { JWT_SECRET } from '../middleware/auth.js';
+import { consultarCnpjReceita, formatarCnpj, limparCnpj, validarCnpj } from '../utils/cnpj.js';
 
 export const parceirosPortalRouter = Router();
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
@@ -82,11 +83,61 @@ async function getCfgNum(chave: string, padrao: number): Promise<number> {
 parceirosPortalRouter.post(
   '/cadastro',
   wrap(async (req, res) => {
-    const { nome, tipo_nome = 'Teatro', email, senha, telefone = '' } = req.body ?? {};
-    if (!nome || !email || !senha) {
-      res.status(400).json({ erro: 'Nome do parceiro, e-mail e senha são obrigatórios.' });
+    const {
+      nome,
+      razao_social = '',
+      cnpj = '',
+      situacao_cadastral = '',
+      cnae_principal = '',
+      cnaes_secundarios = [],
+      endereco_completo = '',
+      tipo_nome = 'Teatro',
+      email,
+      senha,
+      telefone = '',
+    } = req.body ?? {};
+    if (!cnpj || !nome || !email || !senha) {
+      res.status(400).json({ erro: 'CNPJ, nome do parceiro, e-mail e senha são obrigatórios.' });
       return;
     }
+
+    const cnpjLimpo = limparCnpj(cnpj);
+    if (!validarCnpj(cnpjLimpo)) {
+      res.status(400).json({ erro: 'CNPJ inválido. Verifique os 14 dígitos informados.' });
+      return;
+    }
+
+    let situacaoFinal = String(situacao_cadastral || '').toUpperCase().trim();
+    let cnaeFinal = String(cnae_principal || '').trim();
+    let cnaesSecFinal = Array.isArray(cnaes_secundarios) ? cnaes_secundarios : [];
+    let enderecoFinal = String(endereco_completo || '').trim();
+    let razaoFinal = String(razao_social || nome).trim();
+
+    if (!situacaoFinal) {
+      try {
+        const receita = await consultarCnpjReceita(cnpjLimpo);
+        situacaoFinal = receita.situacao_cadastral;
+        if (!razao_social && receita.razao_social) razaoFinal = receita.razao_social;
+        if (!cnaeFinal && receita.cnae_principal.codigo) {
+          cnaeFinal = `${receita.cnae_principal.codigo} - ${receita.cnae_principal.descricao}`;
+        }
+        if (cnaesSecFinal.length === 0) cnaesSecFinal = receita.cnaes_secundarios;
+        if (!enderecoFinal) enderecoFinal = receita.endereco.completo;
+      } catch {
+        res.status(400).json({
+          erro: 'Clique em "Buscar CNPJ" antes de concluir o cadastro para validarmos a situação ativa na Receita Federal.',
+        });
+        return;
+      }
+    }
+
+    if (situacaoFinal !== 'ATIVA') {
+      res.status(400).json({
+        erro: `Cadastro bloqueado: o CNPJ informado está com situação cadastral "${situacaoFinal}" na Receita Federal. Apenas instituições com CNPJ ATIVO podem se cadastrar.`,
+      });
+      return;
+    }
+
     const emailNorm = String(email).trim().toLowerCase();
     const exists = await database.get('SELECT id FROM parceiros_contas WHERE lower(email) = ?', [emailNorm]);
     if (exists) {
@@ -99,12 +150,29 @@ parceirosPortalRouter.post(
     const hoje = new Date().toISOString().slice(0, 10);
     const renov = new Date(Date.now() + 180 * 86400 * 1000).toISOString().slice(0, 10);
     const hash = bcrypt.hashSync(String(senha), 10);
+    const cnpjFmt = formatarCnpj(cnpjLimpo);
 
     const { contaId, parceiroId } = await withTransaction(async (tx) => {
       const pInfo = await tx.run(
-        `INSERT INTO parceiros (cidade_id, nome, tipo_parceiro_id, email, telefone, data_assinatura, data_renovacao)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [Number(cidade?.id || 1), String(nome).trim(), tipoRow?.id ?? null, emailNorm, telefone, hoje, renov]
+        `INSERT INTO parceiros
+          (cidade_id, nome, razao_social, cnpj, situacao_cadastral, cnae_principal, cnaes_secundarios_json,
+           endereco_completo, tipo_parceiro_id, email, telefone, data_assinatura, data_renovacao)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          Number(cidade?.id || 1),
+          String(nome).trim(),
+          razaoFinal,
+          cnpjFmt,
+          situacaoFinal,
+          cnaeFinal,
+          JSON.stringify(cnaesSecFinal),
+          enderecoFinal,
+          tipoRow?.id ?? null,
+          emailNorm,
+          telefone,
+          hoje,
+          renov,
+        ]
       );
       const pid = pInfo.lastInsertRowid;
       const cInfo = await tx.run(

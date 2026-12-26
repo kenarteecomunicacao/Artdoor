@@ -41,6 +41,24 @@ export async function initAppDatabase(): Promise<void> {
     await pool.query(
       `ALTER TABLE jogadores ADD COLUMN IF NOT EXISTS notif_prefs_json TEXT NOT NULL DEFAULT '{"obras_proximas":true,"autores_completos":false,"rodadas_premios":true,"quizzes_pesquisas":true}'`
     );
+    // Colunas de enriquecimento por CNPJ (Receita Federal) — idempotentes para bancos já criados
+    await pool.query(`ALTER TABLE anunciantes_contas ADD COLUMN IF NOT EXISTS situacao_cadastral TEXT DEFAULT 'ATIVA'`);
+    await pool.query(`ALTER TABLE anunciantes_contas ADD COLUMN IF NOT EXISTS cnae_principal TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE anunciantes_contas ADD COLUMN IF NOT EXISTS cnaes_secundarios_json TEXT DEFAULT '[]'`);
+    await pool.query(`ALTER TABLE anunciantes_contas ADD COLUMN IF NOT EXISTS endereco_completo TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE anunciantes_contas ADD COLUMN IF NOT EXISTS cep TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE anunciantes_contas ADD COLUMN IF NOT EXISTS municipio TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE anunciantes_contas ADD COLUMN IF NOT EXISTS uf TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE anunciantes_clientes ADD COLUMN IF NOT EXISTS razao_social TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE anunciantes_clientes ADD COLUMN IF NOT EXISTS situacao_cadastral TEXT DEFAULT 'ATIVA'`);
+    await pool.query(`ALTER TABLE anunciantes_clientes ADD COLUMN IF NOT EXISTS cnae_principal TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE anunciantes_clientes ADD COLUMN IF NOT EXISTS endereco_completo TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE parceiros ADD COLUMN IF NOT EXISTS cnpj TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE parceiros ADD COLUMN IF NOT EXISTS razao_social TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE parceiros ADD COLUMN IF NOT EXISTS situacao_cadastral TEXT DEFAULT 'ATIVA'`);
+    await pool.query(`ALTER TABLE parceiros ADD COLUMN IF NOT EXISTS cnae_principal TEXT DEFAULT ''`);
+    await pool.query(`ALTER TABLE parceiros ADD COLUMN IF NOT EXISTS cnaes_secundarios_json TEXT DEFAULT '[]'`);
+    await pool.query(`ALTER TABLE parceiros ADD COLUMN IF NOT EXISTS endereco_completo TEXT DEFAULT ''`);
     // Garante jogador de demonstração no Supabase para teste imediato do App Mobile
     const existeJog = await pool.query("SELECT id FROM jogadores WHERE lower(email) = 'jogador@artdoor.com.br'");
     if (existeJog.rowCount === 0) {
