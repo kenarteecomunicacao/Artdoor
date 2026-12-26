@@ -167,12 +167,9 @@
 
 ---
 
-## 9. Checklist para Fase Final — Jurídico e Contratos *(Lembrete)*
-- [ ] **Contratos com Artistas / Curadoria:** Declaração de autoria / licença 100% livre de direitos (evitando *Content ID* e ECAD), distinguindo obras **Contemporâneas** de obras em **Domínio Público**.
-- [ ] **Autorização de Compartilhamento:** Cessão expressa para exibição no app, geração do vídeo dupla face e compartilhamento pelos jogadores.
-- [ ] **Regulamento de Premiação (Brasil):** Validação jurídica da premiação semanal (divulgação até quinta-feira + troca voluntária de 70% dos pontos) e do **Prêmio Surpresa da Mostra** (revelado apenas na 13ª rodada, cumulativo) frente ao CDC e à SPA/Ministério da Fazenda (Lei nº 5.768/71).
-- [ ] **Termos para Anunciantes e Parceiros:** Moderação de criativos, vencimento de Bolepix, NFS-e e permuta de pontos para parceiros de prêmios.
-- [ ] **LGPD:** Consentimento de geolocalização sem histórico contínuo de trajeto; relatórios agregados/anonimizados; divulgação de ganhadores sem CPF.
+## 9. Checklist para Fase Final — Jurídico e Contratos *(Minutas Prontas em `Documentacao/Juridico/`)*
+- [x] **Minutas elaboradas e auditadas (LGPD + regras atuais da KEN):** Pacote completo salvo em `Documentacao/Juridico/` (`00_RELATORIO_AUDITORIA_JURIDICA_LGPD.md`, `01_CONTRATO_TERMOS_DE_USO_USUARIO_JOGADOR.md`, `02_CONTRATO_ANUNCIANTE_EMPRESA_OU_AGENCIA.md`, `03_CONTRATO_PARCEIRO_CULTURAL_PERMUTA.md`, `04_CONTRATO_CESSAO_USO_OBRAS_ARTISTAS.md`, `05_REGULAMENTO_OFICIAL_ARTDOOR.md` e `06_POLITICA_DE_PRIVACIDADE_LGPD.md`).
+- [ ] **Validação final por advogado & dados da KEN:** Preencher `[RAZÃO SOCIAL / CNPJ / ENDEREÇO DA KEN / DPO]`, validar enquadramento da premiação semanal (-70%) e do **Prêmio Surpresa da Mostra** frente ao CDC e à SPA/MF (Lei nº 5.768/71), e confirmar regime fiscal dos repasses a artistas (RPA × NF/MEI).
 
 ---
 

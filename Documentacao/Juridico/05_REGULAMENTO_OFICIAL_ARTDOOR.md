@@ -1,0 +1,101 @@
+# REGULAMENTO OFICIAL DO JOGO ARTDOOR — KEN
+
+> **Versão 2.0 — Revisada e Atualizada (Dezembro de 2026)**  
+> *(Atualiza o Regulamento original para a administradora KEN, incorporando todas as regras vigentes do ecossistema ARTDOOR e adequação plena à LGPD)*
+
+---
+
+## CAPÍTULO I — FUNDAMENTOS, PRINCÍPIOS E OBJETIVOS
+**Art. 1º** O **ARTDOOR** (*"Mídia com responsabilidade cultural"*) é um jogo cultural de distribuição geolocalizada de obras de arte criado e administrado pela **[RAZÃO SOCIAL DA KEN]** (**"KEN"**), com o objetivo de democratizar o acesso à arte e estimular a economia criativa local.
+
+**Art. 2º** Integram o ecossistema ARTDOOR:
+- **a) Aplicativo Móvel ARTDOOR** (Android e iOS): utilizado pelos jogadores para descoberta geolocalizada (notificações e aba **Radar**), coleta no álbum, visualização das cartas dupla face 3D, compartilhamento com link rastreável, consulta ao ranking, tela **"Meu Extrato"** e resgate de prêmios;
+- **b) Site Público ARTDOOR** (`https://www.artdoor.com.br`): vitrine institucional, mapa de geolocalização semanal dos artistas na rodada, páginas públicas dos artistas, vitrine de prêmios, ranking/ganhadores mascarados (LGPD), regulamento e visualização interativa das cartas compartilhadas via link rastreável;
+- **c) Banco de Obras de Arte (B.O.A.):** acervo composto por obras contemporâneas de artistas locais selecionados por curadoria independente e obras em domínio público;
+- **d) Portais Web (Admin Anunciantes e Admin Parceiros):** ambientes de autoatendimento para empresas/agências anunciantes e parceiros culturais.
+
+**Art. 3º** A participação é gratuita e voluntária. Ao criar conta e utilizar o aplicativo, o usuário concorda integralmente com este Regulamento, com os **Termos de Uso** e com a **Política de Privacidade (LGPD)**.
+
+**Art. 4º** O ARTDOOR rege-se pelos princípios do respeito às leis brasileiras, pluralidade e diversidade cultural, isonomia entre artistas, usuários e premiações, e valorização da arte, cultura e educação como vetores de transformação humana.
+
+---
+
+## CAPÍTULO II — GLOSSÁRIO OFICIAL
+Para os efeitos deste Regulamento, entende-se por:
+- **a) Cidade (Conurbação):** delimitação espacial composta pelo município principal e municípios contíguos participantes (ex.: Salvador e Região Metropolitana);
+- **b) Ponto de Arte:** local geolocalizado por latitude, longitude e raio de alcance (padrão configurável de 50 metros) onde ficam disponíveis, em cada rodada, **1 (um) único artista** e **1 (um) único anúncio** (comercial, de parceiro cultural ou anúncio reserva/institucional do ARTDOOR);
+- **c) Grupo de Pontos:** conjunto equilibrado de Pontos de Arte da cidade (ex.: `A.001` a `A.032`) associado a 1 artista por rodada, com **rodízio automático todas as segundas-feiras**;
+- **d) Rodada:** período semanal fixo iniciado na **segunda-feira** e encerrado no **domingo**;
+- **e) Mostra (Curadoria):** ciclo trimestral composto por **13 (treze) rodadas semanais consecutivas** (4 Mostras = 52 semanas/ano), reunindo até **2 (duas) linguagens artísticas** selecionadas por curadores independentes;
+- **f) Carta Dupla Face 3D:** formato interativo que exibe na **frente** a Obra de Arte (título e nome artístico) e, ao girar no eixo vertical, no **verso** o anúncio vinculado àquele Ponto de Arte;
+- **g) Obra Bônus:** 5ª obra de cada artista do B.O.A., **desbloqueada automaticamente** no álbum do jogador assim que ele coleta as **4 (quatro) obras regulares** daquele mesmo artista;
+- **h) Anúncio Reserva (*Fallback*):** anúncio institucional do próprio ARTDOOR (ou campanha cultural/filantrópica) exibido automaticamente nos pontos que estiverem sem anunciante pago ou parceiro na rodada, garantindo que nenhum Ponto de Arte fique inativo;
+- **i) Modo "Apenas Colecionador":** opção ativável no Perfil do aplicativo para o usuário que deseja apenas coletar obras, montar álbuns e compartilhar cartas livremente, sem participar de rankings públicos ou premiações;
+- **j) Link Rastreável:** endereço web curto e único (ex.: `artdoor.com.br/o/xxxxxx`) gerado ao compartilhar uma carta do álbum, utilizado para contabilizar visualizações externas válidas e creditar pontos de forma auditável;
+- **k) Produto Cultural (Prêmio):** ingresso (teatro, cinema, circo, dança, show, museu), voucher para livro de literatura, assinatura mensal de plataforma cultural/streaming (Spotify, Prime Video etc.) ou experiência artística disponibilizada por Parceiro Cultural.
+
+---
+
+## CAPÍTULO III — CURADORIA E COLETA DE OBRAS
+**Art. 5º** A **KEN** não realiza seleção artística direta das obras contemporâneas; a curadoria é exercida com autonomia por curadores independentes (artistas, críticos ou acadêmicos) ou por comissões em editais/concursos culturais, respeitados os princípios deste Regulamento.
+
+**Art. 6º** Cada artista integrante de uma Mostra disponibiliza exatamente **5 (cinco) obras** no B.O.A.: **4 (quatro) obras regulares** coletáveis nos Pontos de Arte + **1 (uma) Obra Bônus** desbloqueada automaticamente ao completar as 4 regulares.
+
+**Art. 7º (Regra de Coleta e Intervalo Mínimo — *Cooldown*):**
+- I — O jogador coleta **1 (uma) obra por passagem** ao entrar no raio de alcance de um Ponto de Arte (por notificação ou navegando pela aba **Radar**), priorizando obras ainda inéditas daquele artista em seu álbum;
+- II — Para incentivar a circulação pela cidade e evitar permanência estática no mesmo ponto, aplica-se um **intervalo mínimo (*cooldown*) padrão de 3 (três) horas** para nova coleta no mesmo Ponto de Arte (prazo configurável pela KEN no Admin ArtDoor);
+- III — **Não é permitido o download avulso das obras** para a galeria do dispositivo, visando proteger os direitos autorais dos artistas.
+
+---
+
+## CAPÍTULO IV — PONTUAÇÃO AUDITÁVEL (*LEDGER*), COMPARTILHAMENTO E ANTIFRAUDE
+**Art. 8º** As ações válidas do jogador geram pontuação acumulável ao longo da Mostra vigente, conforme tabela configurável pela KEN (valores-base iniciais de referência):
+- **a) Coleta de obra inédita no Ponto de Arte:** 10 pontos *(1× por obra)*;
+- **b) Completar página do artista (desbloqueio automático da 5ª Obra Bônus):** 15 pontos *(1× por artista)*;
+- **c) Completar álbum integral da Mostra:** 100 pontos *(1× por Mostra)*;
+- **d) Compartilhamento via Link Rastreável (Visualização Única Válida):**
+  - **1º clique único válido** no link rastreável da obra (ou da Obra Bônus / divulgação do ARTDOOR): **pontuação em DOBRO (2×)** — recompensando o compartilhamento confirmado e o primeiro acesso qualificado (ex.: 30 pts em obra regular / 40 pts em Obra Bônus);
+  - **Cliques únicos válidos subsequentes** no mesmo link (até o teto configurado por obra, padrão 10 cliques): **pontuação normal (1×)** (ex.: 15 pts em obra regular / 20 pts em Obra Bônus);
+- **e) Download e cadastro de novo jogador via Link Rastreável:** 40 pontos;
+- **f) Participação em Quiz eventual sobre artes:** 20 pontos *(pontua pela participação, independentemente dos acertos)*;
+- **g) Resposta voluntária a Pesquisa não-identificável de perfil de ponto:** 120 pontos.
+
+**Parágrafo Primeiro (Vigência Futura):** A KEN poderá ajustar os valores ou limites da tabela de pontuação para equilíbrio do jogo; porém, **toda alteração entrará em vigor exclusivamente a partir da rodada ou Mostra seguinte, nunca retroativamente**.
+
+**Parágrafo Segundo (Extrato Auditável — "Meu Extrato"):** Todo crédito de pontuação, débito por resgate de prêmio ou bloqueio antifraude (ex.: **autoclique** no próprio link, clique repetido do mesmo visitante ou uso de Fake GPS) gera registro imutável consultável pelo jogador na tela **"Meu Extrato"** do aplicativo.
+
+**Parágrafo Terceiro (Modo Apenas Colecionador):** Usuários no **Modo "Apenas Colecionador"** podem coletar e compartilhar cartas normalmente nas redes sociais, porém não acumulam posição no ranking competitivo nem concorrem aos prêmios da rodada ou da Mostra.
+
+---
+
+## CAPÍTULO V — RANKING, PRÊMIOS SEMANAIS (TROCA VOLUNTÁRIA) E PRÊMIO SURPRESA DA MOSTRA
+**Art. 9º (Divulgação do Ranking em Conformidade com a LGPD):**
+- No **App Mobile**, o jogador visualiza sua pontuação acumulada e a pontuação do 1º colocado da cidade;
+- No **Site Público** (`www.artdoor.com.br`), o ranking e a lista de ganhadores exibem apenas dados **mascarados** (primeiro nome + inicial do sobrenome e e-mail parcialmente ocultado, **jamais exibindo CPF**).
+
+**Art. 10º (Prêmios Semanais — Divulgação até Quinta-Feira e Troca Voluntária de 70%):**
+- I — Os prêmios disponíveis para cada rodada semanal serão divulgados pela KEN no aplicativo e no site **até a quinta-feira da rodada vigente** (podendo ser anunciados antecipadamente na segunda, terça ou quarta-feira);
+- II — Encerrada a rodada no domingo, o 1º colocado elegível no ranking recebe a oferta de resgate do prêmio semanal, com **prazo padrão de 24 (vinte e quatro) horas** para decisão:
+  - **a) Se ACEITAR o prêmio:** o jogador recebe imediatamente o **código único de voucher** (`ART-XXXXXX`) e **troca 70% (setenta por cento) de sua pontuação acumulada** pelo prêmio *(percentual padrão configurável no Admin ArtDoor, mantendo os 30% restantes para seguir jogando)*;
+  - **b) Se RECUSAR ou deixar expirar o prazo de 24h:** o jogador **mantém 100% de sua pontuação** (estratégia visando rodadas futuras ou o prêmio da Mostra), e a oferta do prêmio semanal passa automaticamente para o próximo colocado na fila do ranking (2º, 3º e assim sucessivamente).
+
+**Art. 11º (Prêmio Surpresa da Mostra — 13ª Rodada Cumulativa):**
+- I — Além dos prêmios semanais, cada Mostra conta com um **Prêmio Surpresa da Mostra**, mantido em sigilo durante as 12 primeiras rodadas e **revelado oficialmente apenas na derradeira (13ª) rodada**;
+- II — O Prêmio Surpresa da Mostra é concedido ao vencedor da classificação final da Mostra de forma **cumulativa** ao prêmio da 13ª rodada, constituindo elemento estratégico de risco e emoção do jogo;
+- III — *(Nota de conformidade jurídica pré-lançamento: a operacionalização definitiva desta cláusula observará eventuais requisitos regulatórios aplicáveis da SPA/MF — Lei nº 5.768/71 — e do Código de Defesa do Consumidor).*
+
+**Art. 12º (Virada de Mostra):** Encerradas as 13 rodadas de uma Mostra, **a pontuação do ranking é zerada** para colocar todos os jogadores em igualdade de condições na Mostra seguinte. **Os álbuns colecionados, as Obras Bônus desbloqueadas e o histórico de conquistas permanecem salvos permanentemente** na conta do jogador.
+
+**Art. 13º (Resgate e Validação do Voucher):** O código de voucher emitido no resgate é pessoal e intransferível, devendo ser apresentado ao Parceiro Cultural responsável dentro do prazo de validade informado, que fará a conferência e baixa definitiva na plataforma (`UTILIZADO`), bloqueando qualquer tentativa de uso duplicado.
+
+---
+
+## CAPÍTULO VI — FRAUDE, DÚVIDAS, ARBÍTRIO E FORO
+**Art. 14º** Constatada fraude (Fake GPS, múltiplas contas, robôs, autoclique sistemático ou manipulação técnica), a KEN poderá anular os pontos irregulares, cancelar o voucher respectivo e suspender ou encerrar a conta do infrator, mantendo o registro auditável no extrato.
+
+**Art. 15º** Eventuais dúvidas, contestações de pontuação ou solicitações de suporte devem ser encaminhadas pelos canais oficiais da KEN no aplicativo ou pelo e-mail `sistema@artdoor.com.br`, com compromisso de resposta ou encaminhamento em até **24 (vinte e quatro) horas úteis**.
+
+**Art. 16º** Casos omissos serão dirimidos pela **KEN** com base nos princípios deste Regulamento e na legislação brasileira, elegendo-se o foro da comarca de **Salvador/BA**, ressalvadas as disposições protetivas do Código de Defesa do Consumidor.
+
+**Salvador/BA, Dezembro de 2026.**  
+**[RAZÃO SOCIAL DA KEN] — Administradora do ARTDOOR**
