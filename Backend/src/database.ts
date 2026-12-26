@@ -71,6 +71,13 @@ export async function initAppDatabase(): Promise<void> {
         ['Camila Souza', 'jogador@artdoor.com.br', hash, cidadeId, '25-34', 'Barra']
       );
     }
+    // Garante configurações globais de permuta cultural no Supabase
+    await pool.query(
+      `INSERT INTO configuracoes_sistema (chave, valor, descricao) VALUES
+       ('cota_pontos_por_premio_parceiro', '10', 'Quantidade de pontos de contrapartida por produto cultural de parceiro'),
+       ('percentual_max_parceiros_cidade', '10', 'Percentual máximo (%) dos pontos da cidade destinado a parceiros culturais (permuta)')
+       ON CONFLICT (chave) DO NOTHING`
+    );
     // Garante conta demo de Agência no Admin Anunciantes + conta demo do Teatro Castro Alves no Admin Parceiros
     const existeAg = await pool.query("SELECT id FROM anunciantes_contas WHERE lower(email) = 'agencia@exemplo.com.br'");
     if (existeAg.rowCount === 0) {

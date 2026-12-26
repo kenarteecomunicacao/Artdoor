@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Gift, Handshake, Megaphone, Plus, Trash2, CheckCircle2, ShieldAlert, Check, X } from 'lucide-react';
+import { Gift, Handshake, Megaphone, Plus, Trash2, CheckCircle2, ShieldAlert, Check, X, SlidersHorizontal, Save } from 'lucide-react';
 import { api } from '../api';
 import type { AnuncioReserva, Cidade, Mostra, Parceiro, Premio, Rodada } from '../types';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -16,6 +16,11 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
   const [premios, setPremios] = useState<Premio[]>([]);
   const [reservas, setReservas] = useState<AnuncioReserva[]>([]);
   const [criativos, setCriativos] = useState<any[]>([]);
+  const [cfgPermuta, setCfgPermuta] = useState({
+    cota_pontos_por_premio_parceiro: 10,
+    percentual_max_parceiros_cidade: 10,
+  });
+  const [salvandoCfg, setSalvandoCfg] = useState(false);
 
   const [novoTipo, setNovoTipo] = useState('');
   const [formParc, setFormParc] = useState({
@@ -42,17 +47,23 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
   const [deleteInfo, setDeleteInfo] = useState<{ url: string; nome: string } | null>(null);
 
   const carregar = useCallback(async () => {
-    const [ps, tps, ms, resv, cr] = await Promise.all([
+    const [ps, tps, ms, resv, cr, cfgs] = await Promise.all([
       api<Parceiro[]>(`/api/cidades/${cidade.id}/parceiros`),
       api<Array<{ id: number; nome: string }>>('/api/tipos-parceiro'),
       api<Mostra[]>(`/api/cidades/${cidade.id}/mostras`),
       api<AnuncioReserva[]>('/api/anuncios-reserva'),
       api<any[]>('/api/moderacao/criativos'),
+      api<Array<{ chave: string; valor: string }>>('/api/configuracoes'),
     ]);
     setParceiros(ps);
     setTipos(tps);
     setReservas(resv);
     setCriativos(cr);
+    const mapCfg = Object.fromEntries((cfgs || []).map((c) => [c.chave, c.valor]));
+    setCfgPermuta({
+      cota_pontos_por_premio_parceiro: Number(mapCfg.cota_pontos_por_premio_parceiro ?? 10) || 10,
+      percentual_max_parceiros_cidade: Number(mapCfg.percentual_max_parceiros_cidade ?? 10) || 10,
+    });
 
     const ativa = ms.find((m) => m.status === 'ativa') || ms[0];
     if (ativa) {
@@ -125,6 +136,26 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
     await carregar();
   }
 
+  async function salvarRegrasPermuta(e: React.FormEvent) {
+    e.preventDefault();
+    setSalvandoCfg(true);
+    try {
+      await api('/api/configuracoes', {
+        method: 'PUT',
+        body: JSON.stringify({
+          cota_pontos_por_premio_parceiro: cfgPermuta.cota_pontos_por_premio_parceiro,
+          percentual_max_parceiros_cidade: cfgPermuta.percentual_max_parceiros_cidade,
+        }),
+      });
+      setMsg(
+        `Regras de permuta atualizadas! Agora cada prêmio cultural sorteia ${cfgPermuta.cota_pontos_por_premio_parceiro} pontos (teto de ${cfgPermuta.percentual_max_parceiros_cidade}% da cidade).`
+      );
+      await carregar();
+    } finally {
+      setSalvandoCfg(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -139,6 +170,65 @@ export const PartnersTab: React.FC<PartnersTabProps> = ({ cidade }) => {
           <CheckCircle2 className="w-4 h-4" /> {msg}
         </div>
       )}
+
+      {/* Regras de Permuta Cultural (configuráveis pela KEN para o Admin Parceiros) */}
+      <form
+        onSubmit={salvarRegrasPermuta}
+        className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-end justify-between gap-4"
+      >
+        <div className="space-y-1 max-w-md">
+          <h3 className="font-bold text-sm text-[#1E2C3E] flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#0088CC]" />
+            Regras de Permuta Cultural (Admin Parceiros)
+          </h3>
+          <p className="text-xs text-slate-500">
+            Define quantos pontos aleatórios cada prêmio cultural libera e o teto percentual máximo da cidade destinado a
+            parceiros por rodada.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Pontos por Prêmio</label>
+            <input
+              type="number"
+              min={1}
+              max={200}
+              value={cfgPermuta.cota_pontos_por_premio_parceiro}
+              onChange={(e) =>
+                setCfgPermuta({ ...cfgPermuta, cota_pontos_por_premio_parceiro: Math.max(1, Number(e.target.value)) })
+              }
+              className="w-28 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-[#1E2C3E]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Teto da Cidade (%)</label>
+            <input
+              type="number"
+              min={1}
+              max={50}
+              value={cfgPermuta.percentual_max_parceiros_cidade}
+              onChange={(e) =>
+                setCfgPermuta({ ...cfgPermuta, percentual_max_parceiros_cidade: Math.max(1, Number(e.target.value)) })
+              }
+              className="w-28 px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-[#1E2C3E]"
+            />
+          </div>
+          <div className="text-xs text-slate-500 pb-2">
+            Em <strong>{cidade.nome}</strong> ({cidade.total_pontos || 2240} pts): até{' '}
+            <strong className="text-[#0088CC]">
+              {Math.floor(((cidade.total_pontos || 2240) * cfgPermuta.percentual_max_parceiros_cidade) / 100)} pts/rodada
+            </strong>
+          </div>
+          <button
+            type="submit"
+            disabled={salvandoCfg}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0088CC] hover:bg-[#0074AD] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            <Save className="w-3.5 h-3.5" /> {salvandoCfg ? 'Salvando...' : 'Salvar Regras'}
+          </button>
+        </div>
+      </form>
 
       {/* Moderação de Criativos em 1 clique (Anunciantes + Parceiros) */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5">

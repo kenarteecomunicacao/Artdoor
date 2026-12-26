@@ -484,6 +484,7 @@ function seedDefaults() {
     ['min_rodadas_contratacao', '1', 'Mínimo de rodadas por contratação no Admin Anunciantes'],
     ['desconto_mostra_completa', '20', 'Desconto (%) para contratação da Mostra completa (13 rodadas)'],
     ['cota_pontos_por_premio_parceiro', '10', 'Quantidade de pontos de contrapartida por produto cultural de parceiro'],
+    ['percentual_max_parceiros_cidade', '10', 'Percentual máximo (%) dos pontos da cidade destinado a parceiros culturais (permuta)'],
     ['trocas_repetidas_habilitado', 'false', 'Feature flag: sistema de troca de figurinhas repetidas (desligado na Fase 1)'],
   ];
   const insertCfg = db.prepare(

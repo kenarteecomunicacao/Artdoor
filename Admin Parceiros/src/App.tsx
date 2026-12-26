@@ -13,12 +13,17 @@ import {
   ShieldAlert,
   Search,
   Sparkles,
+  Shuffle,
+  BookOpen,
+  X,
+  Info,
+  Eye,
 } from 'lucide-react';
 import { api, consultarCnpj, getToken, setToken, uploadArte } from './api';
 import { SelectPointsMap, type PontoDisponivel } from './components/SelectPointsMap';
 import { PreviewCard3D } from './components/PreviewCard3D';
 
-type Aba = 'vouchers' | 'premios' | 'pontos' | 'relatorios';
+type Aba = 'premios_pontos' | 'vouchers' | 'relatorios';
 
 function mascararCnpj(v: string): string {
   const d = v.replace(/\D/g, '').slice(0, 14);
@@ -27,6 +32,13 @@ function mascararCnpj(v: string): string {
   if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;
   if (d.length <= 12) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8)}`;
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+}
+
+function formatarDataCurta(iso?: string): string {
+  if (!iso) return '';
+  const parts = String(iso).slice(0, 10).split('-');
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}/${parts[1]}`;
 }
 
 export const App: React.FC = () => {
@@ -47,25 +59,43 @@ export const App: React.FC = () => {
     email: '',
     senha: '',
     telefone: '',
+    aceite_regulamento: true,
   });
   const [cnpjInfo, setCnpjInfo] = useState<any>(null);
   const [buscandoCnpj, setBuscandoCnpj] = useState(false);
   const [cnpjErro, setCnpjErro] = useState('');
 
-  const [aba, setAba] = useState<Aba>('vouchers');
+  // Primeira aba padrão: Prêmios & Pontos (unificada)
+  const [aba, setAba] = useState<Aba>('premios_pontos');
+  const [mostrarRegulamento, setMostrarRegulamento] = useState(false);
+
   const [resumo, setResumo] = useState<any>(null);
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [codigoInput, setCodigoInput] = useState('');
   const [voucherResult, setVoucherResult] = useState<any>(null);
 
+  // Formulário unificado de Prêmio Cultural + Sorteio Aleatório de Pontos
   const [rodadaSel, setRodadaSel] = useState<number>(0);
-  const [pontosMapa, setPontosMapa] = useState<PontoDisponivel[]>([]);
-  const [pontosSel, setPontosSel] = useState<number[]>([]);
-  const [anuncioTitulo, setAnuncioTitulo] = useState('');
-  const [criativoUrl, setCriativoUrl] = useState('');
-  const [ctaUrl, setCtaUrl] = useState('https://www.artdoor.com.br');
+  const [novoPremio, setNovoPremio] = useState({
+    nome: '',
+    descricao: '',
+    percentual_troca: 70,
+    anuncio_titulo: '',
+    criativo_url: '',
+    cta_url: 'https://www.artdoor.com.br',
+  });
 
-  const [novoPremio, setNovoPremio] = useState({ rodada_id: '', nome: '', descricao: '', percentual_troca: 70 });
+  // Mapa aberto automaticamente ao cadastrar 1 prêmio cultural (ou ao inspecionar um prêmio existente)
+  const [mapaAberto, setMapaAberto] = useState(false);
+  const [pontosMapa, setPontosMapa] = useState<PontoDisponivel[]>([]);
+  const [pontosSorteadosIds, setPontosSorteadosIds] = useState<number[]>([]);
+  const [ultimoSorteioInfo, setUltimoSorteioInfo] = useState<{
+    premioNome: string;
+    rodadaCodigo: string;
+    qtdPontos: number;
+    pontosDetalhes: Array<{ id: number; descricao: string; categoria: string; bairro?: string }>;
+  } | null>(null);
+
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
 
@@ -115,6 +145,7 @@ export const App: React.FC = () => {
       const res = await api('/api/parceiros-portal/login', { method: 'POST', body: JSON.stringify(loginForm) });
       setToken(res.token);
       setParceiro(res.parceiro);
+      setAba('premios_pontos');
     } catch (err: any) {
       setAuthErro(err.message);
     }
@@ -162,13 +193,83 @@ export const App: React.FC = () => {
       setAuthErro(`Cadastro bloqueado: CNPJ com situação "${cnpjInfo.situacao_cadastral}" na Receita Federal.`);
       return;
     }
+    if (!cadForm.aceite_regulamento) {
+      setAuthErro('É obrigatório aceitar o Regulamento de Parceria Cultural da KEN.');
+      return;
+    }
     try {
       const res = await api('/api/parceiros-portal/cadastro', { method: 'POST', body: JSON.stringify(cadForm) });
       setToken(res.token);
       setParceiro(res.parceiro);
+      setAba('premios_pontos');
     } catch (err: any) {
       setAuthErro(err.message);
     }
+  }
+
+  async function cadastrarPremioESortear(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    setMsg('');
+    if (!resumo?.mostra?.id || !rodadaSel) {
+      setErro('Selecione uma rodada válida.');
+      return;
+    }
+    try {
+      const res = await api('/api/parceiros-portal/premios-com-sorteio', {
+        method: 'POST',
+        body: JSON.stringify({
+          mostra_id: resumo.mostra.id,
+          rodada_id: rodadaSel,
+          nome: novoPremio.nome,
+          descricao: novoPremio.descricao,
+          percentual_troca: novoPremio.percentual_troca,
+          anuncio_titulo: novoPremio.anuncio_titulo || `${resumo?.parceiro?.nome || parceiro.nome} — ${novoPremio.nome}`,
+          criativo_url: novoPremio.criativo_url,
+          cta_url: novoPremio.cta_url,
+        }),
+      });
+
+      const rodadaObj = (resumo.rodadas || []).find((r: any) => r.id === rodadaSel);
+      setPontosSorteadosIds(res.pontos_sorteados_ids || []);
+      setUltimoSorteioInfo({
+        premioNome: novoPremio.nome,
+        rodadaCodigo: rodadaObj?.codigo || 'Rodada atual',
+        qtdPontos: res.qtd_sorteada,
+        pontosDetalhes: res.pontos_sorteados || [],
+      });
+      setMapaAberto(true);
+      setNovoPremio({
+        nome: '',
+        descricao: '',
+        percentual_troca: 70,
+        anuncio_titulo: '',
+        criativo_url: '',
+        cta_url: 'https://www.artdoor.com.br',
+      });
+      setMsg(
+        `Prêmio cadastrado! ${res.qtd_sorteada} ponto(s) foram sorteados aleatoriamente na cidade, exibidos no mapa abaixo e enviados para aprovação na KEN.`
+      );
+      await carregarDados();
+    } catch (err: any) {
+      setErro(err.message);
+    }
+  }
+
+  async function visualizarCampanhaNoMapa(camp: any) {
+    setRodadaSel(Number(camp.rodada_id));
+    const m = await api(`/api/parceiros-portal/mapa-disponibilidade?rodada_id=${camp.rodada_id}`);
+    setPontosMapa(m.pontos || []);
+    const ids: number[] = camp.pontos_ids || [];
+    setPontosSorteadosIds(ids);
+    const detalhes = (m.pontos || []).filter((p: any) => ids.includes(p.id));
+    setUltimoSorteioInfo({
+      premioNome: camp.premio_nome || camp.anuncio_titulo,
+      rodadaCodigo: camp.rodada_codigo || '',
+      qtdPontos: ids.length,
+      pontosDetalhes: detalhes,
+    });
+    setMapaAberto(true);
   }
 
   async function validarVoucher(e: React.FormEvent) {
@@ -189,64 +290,117 @@ export const App: React.FC = () => {
     }
   }
 
-  async function cadastrarPremio(e: React.FormEvent) {
-    e.preventDefault();
-    setErro('');
-    setMsg('');
-    try {
-      await api('/api/parceiros-portal/premios', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...novoPremio,
-          mostra_id: resumo.mostra.id,
-          rodada_id: novoPremio.rodada_id ? Number(novoPremio.rodada_id) : null,
-        }),
-      });
-      setNovoPremio({ rodada_id: '', nome: '', descricao: '', percentual_troca: 70 });
-      setMsg('Produto cultural cadastrado! Sua cota de pontos de contrapartida foi atualizada automaticamente.');
-      await carregarDados();
-    } catch (err: any) {
-      setErro(err.message);
-    }
-  }
-
-  const togglePonto = useCallback((id: number) => {
-    setPontosSel((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  }, []);
-
-  async function alocarContrapartida(e: React.FormEvent) {
-    e.preventDefault();
-    setErro('');
-    setMsg('');
-    try {
-      await api('/api/parceiros-portal/alocar-pontos', {
-        method: 'POST',
-        body: JSON.stringify({
-          mostra_id: resumo.mostra.id,
-          rodada_id: rodadaSel,
-          premio_id: resumo.premios?.[0]?.id || null,
-          pontos_ids: pontosSel,
-          anuncio_titulo: anuncioTitulo,
-          criativo_url: criativoUrl,
-          cta_url: ctaUrl,
-        }),
-      });
-      setPontosSel([]);
-      setAnuncioTitulo('');
-      setMsg('Pontos de permuta alocados com sucesso! Eles já foram bloqueados no Portal do Anunciante e enviados para aprovação.');
-      await carregarDados();
-    } catch (err: any) {
-      setErro(err.message);
-    }
-  }
+  const cotaRaw = resumo?.cota || {};
+  const cota = {
+    pontos_por_premio: Number(cotaRaw.pontos_por_premio ?? 10) || 10,
+    percentual_max_parceiros: Number(cotaRaw.percentual_max_parceiros ?? 10) || 10,
+    total_pontos_cidade: Number(cotaRaw.total_pontos_cidade ?? 2240) || 0,
+    limite_global_rodada: Number(cotaRaw.limite_global_rodada ?? 224) || 0,
+    ocupados_global_por_rodada: cotaRaw.ocupados_global_por_rodada || {},
+    pontos_alocados: Number(cotaRaw.pontos_alocados ?? 0) || 0,
+  };
+  const ocupadosNaRodadaSel = Number(cota.ocupados_global_por_rodada?.[rodadaSel] || 0);
+  const saldoGlobalRodada = Math.max(0, cota.limite_global_rodada - ocupadosNaRodadaSel);
+  const pctOcupadoRodada =
+    cota.limite_global_rodada > 0 ? Math.min(100, Math.round((ocupadosNaRodadaSel / cota.limite_global_rodada) * 100)) : 0;
 
   if (checando) {
     return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Carregando Portal...</div>;
   }
 
+  const modalRegulamento = mostrarRegulamento && (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+        <div className="px-6 py-4 bg-[#1E2C3E] text-white flex items-center justify-between">
+          <div className="flex items-center gap-2 font-extrabold text-sm">
+            <BookOpen className="w-4 h-4 text-[#F7C631]" /> Regulamento de Parceria Cultural — ARTDOOR (KEN)
+          </div>
+          <button
+            type="button"
+            onClick={() => setMostrarRegulamento(false)}
+            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-6 overflow-y-auto text-xs text-slate-700 space-y-3 leading-relaxed">
+          <p className="text-[11px] bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-950">
+            <strong>Minuta Operacional v1.0 (KEN):</strong> Regras de permuta cultural entre espaços/marcas parceiras e a
+            plataforma ARTDOOR.
+          </p>
+          <div>
+            <h4 className="font-extrabold text-[#1E2C3E] text-sm">1. Objeto da Parceria (Permuta Cultural)</h4>
+            <p>
+              O Parceiro oferece produtos/experiências culturais (ex.: par de ingressos, vouchers para livros de literatura,
+              assinaturas mensais de plataformas como Spotify ou Prime Video) aos jogadores do ARTDOOR, recebendo em
+              contrapartida espaço de divulgação no verso das cartas digitais georreferenciadas.
+            </p>
+          </div>
+          <div>
+            <h4 className="font-extrabold text-[#1E2C3E] text-sm">2. CNPJ Ativo</h4>
+            <p>
+              Apenas pessoas jurídicas com CNPJ em situação cadastral <strong>ATIVA</strong> na Receita Federal podem
+              participar como parceiras do ARTDOOR.
+            </p>
+          </div>
+          <div>
+            <h4 className="font-extrabold text-[#1E2C3E] text-sm">3. Cota por Prêmio, Limite de 10% e Sorteio Aleatório</h4>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>
+                Cada produto cultural cadastrado concede a quantidade de pontos vigente definida pela KEN no Admin ArtDoor
+                (padrão atual: <strong>{cota.pontos_por_premio} pontos por prêmio</strong>).
+              </li>
+              <li>
+                O somatório de pontos destinados a todos os parceiros culturais em uma mesma rodada é limitado a{' '}
+                <strong>{cota.percentual_max_parceiros}% do total de pontos da cidade</strong> (preservando ao menos 90%
+                para anunciantes comerciais).
+              </li>
+              <li>
+                <strong>Distribuição aleatória:</strong> os pontos de contrapartida são sorteados automaticamente pelo
+                sistema entre os pontos livres da cidade (sem escolha manual de endereços) e exibidos no mapa do portal.
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h4 className="font-extrabold text-[#1E2C3E] text-sm">4. Criativos e Moderação</h4>
+            <p>
+              Os anúncios devem seguir o padrão vertical 3:4 (PNG/WEBP/JPG, recomendado 1080 × 1440 px, até 2 MB, link
+              https://) e passam por aprovação da KEN antes da exibição pública.
+            </p>
+          </div>
+          <div>
+            <h4 className="font-extrabold text-[#1E2C3E] text-sm">5. Honra aos Prêmios e Validação de Vouchers</h4>
+            <p>
+              O Parceiro compromete-se a entregar integralmente o prêmio ofertado, sem cobrança adicional ao ganhador,
+              realizando a conferência e baixa do código único (ex.: <code>ART-XXXXXX</code>) na aba{' '}
+              <strong>Validar Vouchers</strong> no ato da retirada para prevenir uso duplicado.
+            </p>
+          </div>
+          <div>
+            <h4 className="font-extrabold text-[#1E2C3E] text-sm">6. Privacidade e LGPD</h4>
+            <p>
+              Todos os relatórios de alcance e audiência são 100% agregados e anonimizados conforme a LGPD (Lei nº
+              13.709/2018), sem exposição de CPF ou dados sensíveis dos jogadores.
+            </p>
+          </div>
+        </div>
+        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setMostrarRegulamento(false)}
+            className="px-5 py-2 rounded-xl bg-[#1E2C3E] text-white text-xs font-bold cursor-pointer"
+          >
+            Entendi
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   if (!parceiro) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-[#F4F6F9] via-white to-[#FFF7ED] flex items-center justify-center p-6">
+        {modalRegulamento}
         <div className="max-w-4xl w-full bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden grid md:grid-cols-2">
           <div className="p-10 bg-[#1E2C3E] text-white flex flex-col justify-between">
             <div>
@@ -255,15 +409,22 @@ export const App: React.FC = () => {
                 PORTAL DO PARCEIRO CULTURAL
               </div>
               <h1 className="text-3xl font-black mt-3 leading-tight">
-                Teatros, cinemas, livrarias e casas de show conectados à cidade.
+                Teatros, cinemas, livrarias e marcas culturais conectados à cidade.
               </h1>
               <p className="text-sm text-slate-300 mt-3 leading-relaxed">
-                Cadastre prêmios culturais por rodada, escolha seus pontos de divulgação de contrapartida no mapa e
-                valide os vouchers dos ganhadores direto na bilheteria.
+                Cadastre prêmios culturais (ingressos, livros, assinaturas de streaming), receba automaticamente pontos
+                sorteados na cidade e valide vouchers direto na bilheteria.
               </p>
             </div>
-            <div className="text-xs text-slate-400 pt-6 border-t border-white/10">
-              Permuta cultural inteligente • KEN
+            <div className="text-xs text-slate-400 pt-6 border-t border-white/10 flex items-center justify-between">
+              <span>Permuta cultural inteligente • KEN</span>
+              <button
+                type="button"
+                onClick={() => setMostrarRegulamento(true)}
+                className="text-[#F7C631] hover:underline font-bold cursor-pointer"
+              >
+                Ler Regulamento
+              </button>
             </div>
           </div>
 
@@ -441,7 +602,7 @@ export const App: React.FC = () => {
                   onChange={(e) => setCadForm({ ...cadForm, tipo_nome: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 >
-                  {['Teatro', 'Cinema', 'Circo', 'Casa de Show', 'Livraria', 'Sebo', 'Museu / Centro Cultural'].map((t) => (
+                  {['Teatro', 'Cinema', 'Circo', 'Casa de Show', 'Livraria', 'Sebo', 'Museu / Centro Cultural', 'Streaming / Cultura Digital'].map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
@@ -463,6 +624,25 @@ export const App: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
+                <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cadForm.aceite_regulamento}
+                    onChange={(e) => setCadForm({ ...cadForm, aceite_regulamento: e.target.checked })}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Li e aceito o{' '}
+                    <button
+                      type="button"
+                      onClick={() => setMostrarRegulamento(true)}
+                      className="text-[#0088CC] font-bold underline cursor-pointer"
+                    >
+                      Regulamento de Parceria Cultural da KEN
+                    </button>{' '}
+                    (permuta com pontos sorteados aleatoriamente e teto de 10% da cidade).
+                  </span>
+                </label>
                 {authErro && <div className="text-xs text-[#E04428] bg-red-50 border border-red-200 rounded-xl p-3">{authErro}</div>}
                 <button
                   type="submit"
@@ -481,6 +661,8 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F6F9]">
+      {modalRegulamento}
+
       <header className="bg-[#1E2C3E] text-white sticky top-0 z-30 shadow-sm no-print">
         <div className="max-w-7xl mx-auto px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -488,18 +670,17 @@ export const App: React.FC = () => {
             <div>
               <div className="font-extrabold text-base leading-none">{resumo?.parceiro?.nome || parceiro.nome}</div>
               <div className="text-[11px] text-slate-300 mt-0.5">
-                Portal do Parceiro Cultural • Cota: <strong>{resumo?.cota?.saldo_disponivel ?? 0}</strong> de{' '}
-                {resumo?.cota?.cota_total ?? 0} pontos livres
+                Portal do Parceiro Cultural • <strong>{cota.pontos_por_premio} pontos</strong> por prêmio • Teto{' '}
+                <strong>{cota.percentual_max_parceiros}%</strong> da cidade
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(
               [
+                ['premios_pontos', `Prêmios & Pontos (${resumo?.premios?.length ?? 0})`, <Gift className="w-4 h-4" />],
                 ['vouchers', `Validar Vouchers (${vouchers.length})`, <Ticket className="w-4 h-4" />],
-                ['premios', `Prêmios (${resumo?.premios?.length ?? 0})`, <Gift className="w-4 h-4" />],
-                ['pontos', 'Mapa de Permuta', <MapPin className="w-4 h-4" />],
                 ['relatorios', 'Relatório (PDF)', <Printer className="w-4 h-4" />],
               ] as Array<[Aba, string, React.ReactNode]>
             ).map(([id, label, icon]) => (
@@ -516,11 +697,20 @@ export const App: React.FC = () => {
             ))}
 
             <button
+              type="button"
+              onClick={() => setMostrarRegulamento(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-[#F7C631] cursor-pointer"
+              title="Ler Regulamento de Parceria Cultural"
+            >
+              <BookOpen className="w-4 h-4" /> Regulamento
+            </button>
+
+            <button
               onClick={() => {
                 setToken(null);
                 setParceiro(null);
               }}
-              className="ml-2 p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
               title="Sair"
             >
               <LogOut className="w-4 h-4" />
@@ -532,16 +722,311 @@ export const App: React.FC = () => {
       <main className="max-w-7xl w-full mx-auto px-5 py-7 flex-1 space-y-5">
         {msg && (
           <div className="no-print flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
-            <CheckCircle2 className="w-4 h-4" /> {msg}
+            <CheckCircle2 className="w-4 h-4 shrink-0" /> {msg}
           </div>
         )}
         {erro && (
           <div className="no-print flex items-center gap-2 text-xs font-semibold text-[#E04428] bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-            <AlertCircle className="w-4 h-4" /> {erro}
+            <AlertCircle className="w-4 h-4 shrink-0" /> {erro}
           </div>
         )}
 
-        {/* ================= ABA 1: VALIDADOR / BAIXA DE VOUCHERS (BILHETERIA) ================= */}
+        {/* ================= ABA 1 (PRIMEIRA): PRÊMIOS CULTURAIS & PONTOS SORTEADOS ================= */}
+        {aba === 'premios_pontos' && resumo && (
+          <div className="space-y-6">
+            {/* Faixa de transparência: Regra vigente + Teto de 10% da cidade */}
+            <div className="grid md:grid-cols-3 gap-4">
+              <div className="bg-[#1E2C3E] text-white rounded-2xl p-4">
+                <div className="text-[11px] font-bold uppercase text-[#F7C631]">Contrapartida por Prêmio</div>
+                <div className="text-2xl font-black mt-1">{cota.pontos_por_premio} pontos / prêmio</div>
+                <div className="text-[11px] text-slate-300 mt-0.5">
+                  Regra definida pela KEN (Admin ArtDoor)
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4">
+                <div className="text-[11px] font-bold uppercase text-slate-500">
+                  Teto de Permuta na Cidade ({cota.percentual_max_parceiros}%)
+                </div>
+                <div className="text-xl font-black text-[#1E2C3E] mt-1">
+                  {ocupadosNaRodadaSel} / {cota.limite_global_rodada} pontos na rodada
+                </div>
+                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-2">
+                  <div
+                    className={`h-full ${pctOcupadoRodada >= 90 ? 'bg-[#E04428]' : 'bg-[#0088CC]'}`}
+                    style={{ width: `${pctOcupadoRodada}%` }}
+                  />
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  {saldoGlobalRodada} pontos livres para permuta nesta rodada ({cota.total_pontos_cidade} pts totais em{' '}
+                  {resumo.parceiro?.cidade_nome || 'Salvador'})
+                </div>
+              </div>
+
+              <div className="bg-amber-50 rounded-2xl border border-amber-200 p-4 flex flex-col justify-center">
+                <div className="text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
+                  <Shuffle className="w-4 h-4 text-[#E04428]" /> Distribuição Aleatória de Pontos
+                </div>
+                <p className="text-[11px] text-amber-900 mt-1 leading-relaxed">
+                  Ao adicionar <strong>1 prêmio cultural</strong>, o mapa se abre automaticamente exibindo os{' '}
+                  <strong>{cota.pontos_por_premio} pontos escolhidos aleatoriamente</strong> pelo sistema entre os pontos
+                  livres da cidade.
+                </p>
+              </div>
+            </div>
+
+            {/* Formulário unificado: Adicionar 1 Prêmio Cultural (+ Criativo) + Prévia 3D */}
+            <div className="grid lg:grid-cols-12 gap-6">
+              <form
+                onSubmit={cadastrarPremioESortear}
+                className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 h-fit"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-extrabold text-[#1E2C3E] flex items-center gap-2">
+                    <Plus className="w-4 h-4 text-[#E04428]" /> Adicionar 1 Prêmio Cultural & Sortear Pontos
+                  </h2>
+                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-[#0088CC]">
+                    +{cota.pontos_por_premio} pontos sorteados automaticamente
+                  </span>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Rodada da Mostra *</label>
+                    <select
+                      required
+                      value={rodadaSel}
+                      onChange={(e) => setRodadaSel(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    >
+                      {(resumo.rodadas || []).map((r: any) => (
+                        <option key={r.id} value={r.id}>
+                          {r.codigo} ({formatarDataCurta(r.data_inicio)}–{formatarDataCurta(r.data_fim)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Troca de pontos pelo jogador (%)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={100}
+                      value={novoPremio.percentual_troca}
+                      onChange={(e) => setNovoPremio({ ...novoPremio, percentual_troca: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Produto Cultural Ofertado *</label>
+                  <input
+                    required
+                    placeholder="Ex.: Par de ingressos, Voucher livro de literatura, Assinatura mensal Spotify / Prime Video..."
+                    value={novoPremio.nome}
+                    onChange={(e) => setNovoPremio({ ...novoPremio, nome: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <textarea
+                  rows={2}
+                  placeholder="Descrição / instruções de retirada ou ativação do voucher pelo ganhador"
+                  value={novoPremio.descricao}
+                  onChange={(e) => setNovoPremio({ ...novoPremio, descricao: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+
+                <div className="pt-2 border-t border-slate-100 space-y-3">
+                  <div className="text-xs font-extrabold text-[#1E2C3E]">Anúncio no Verso da Carta (Contrapartida)</div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <input
+                      required
+                      placeholder="Chamada exibida no verso da carta *"
+                      value={novoPremio.anuncio_titulo}
+                      onChange={(e) => setNovoPremio({ ...novoPremio, anuncio_titulo: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                    <input
+                      required
+                      type="url"
+                      placeholder="Link de destino (https://...)"
+                      value={novoPremio.cta_url}
+                      onChange={(e) => setNovoPremio({ ...novoPremio, cta_url: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+
+                  <div className="rounded-xl bg-blue-50/70 border border-blue-200 p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
+                    <Info className="w-4 h-4 text-[#0088CC] shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Especificações do criativo:</strong> PNG, WEBP ou JPG • Proporção vertical 3:4 (recomendado
+                      1080 × 1440 px) • Máximo 2 MB.
+                    </span>
+                  </div>
+
+                  <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl py-2.5 px-4 text-xs font-bold text-[#0088CC] hover:border-[#0088CC] cursor-pointer">
+                    <Upload className="w-4 h-4" />
+                    <span>
+                      {novoPremio.criativo_url ? 'Arte enviada ✓ (clique para trocar)' : 'Enviar Arte do Parceiro (opcional)'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png,image/webp,image/jpeg"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        try {
+                          const res = await uploadArte(f);
+                          setNovoPremio((prev) => ({ ...prev, criativo_url: res.url }));
+                        } catch (err: any) {
+                          setErro(err.message);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={saldoGlobalRodada <= 0}
+                  className="w-full py-3 rounded-xl bg-[#E04428] hover:bg-[#C8381E] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-extrabold text-sm cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <Shuffle className="w-4 h-4" />
+                  {saldoGlobalRodada <= 0
+                    ? `Limite de ${cota.percentual_max_parceiros}% atingido nesta rodada`
+                    : `CADASTRAR PRÊMIO E SORTEAR ${Math.min(cota.pontos_por_premio, saldoGlobalRodada)} PONTOS NO MAPA`}
+                </button>
+              </form>
+
+              {/* Coluna direita: Prévia 3D + Prêmios já cadastrados */}
+              <div className="lg:col-span-5 space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div className="text-xs font-extrabold text-[#1E2C3E] mb-3">Prévia 3D da Carta Dupla Face</div>
+                  <PreviewCard3D
+                    anuncioTitulo={novoPremio.anuncio_titulo || novoPremio.nome || 'Seu anúncio cultural'}
+                    criativoUrl={novoPremio.criativo_url}
+                    marca={resumo.parceiro?.nome || parceiro.nome}
+                  />
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                  <h3 className="font-extrabold text-sm text-[#1E2C3E]">
+                    Meus Prêmios & Campanhas de Permuta ({resumo.campanhas.length})
+                  </h3>
+                  {resumo.campanhas.length === 0 ? (
+                    <p className="text-xs text-slate-400">
+                      Cadastre seu primeiro prêmio cultural ao lado para sortear os pontos e abrir o mapa.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                      {resumo.campanhas.map((c: any) => (
+                        <div key={c.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="font-bold text-[#1E2C3E]">{c.premio_nome || c.anuncio_titulo}</div>
+                            <div className="text-slate-500">
+                              {c.rodada_codigo} • <strong>{c.pontos_ids.length} pontos sorteados</strong> •{' '}
+                              <span
+                                className={
+                                  c.status_criativo === 'aprovado'
+                                    ? 'text-emerald-700 font-bold'
+                                    : 'text-amber-700 font-bold'
+                                }
+                              >
+                                {c.status_criativo}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => visualizarCampanhaNoMapa(c)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-[#0088CC] text-[#0088CC] font-bold cursor-pointer shrink-0"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Ver mapa
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* MAPA DE PONTOS SORTEADOS — Abre automaticamente ao adicionar 1 prêmio cultural (ou ao clicar em "Ver mapa") */}
+            {mapaAberto && ultimoSorteioInfo && (
+              <div className="bg-white rounded-2xl border-2 border-[#0088CC] p-5 space-y-4 shadow-md">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-50 text-[#E04428] text-[11px] font-extrabold">
+                      <MapPin className="w-3.5 h-3.5" /> MAPA DA PERMUTA CULTURAL — {ultimoSorteioInfo.rodadaCodigo}
+                    </div>
+                    <h3 className="text-lg font-black text-[#1E2C3E]">
+                      Pontos atribuídos para: {ultimoSorteioInfo.premioNome}
+                    </h3>
+                    <p className="text-xs text-slate-600 flex items-center gap-1.5">
+                      <Shuffle className="w-3.5 h-3.5 text-[#0088CC] shrink-0" />
+                      <span>
+                        <strong>Os pontos são escolhidos aleatoriamente</strong> pelo sistema entre os pontos livres da
+                        cidade (limitados a {cota.percentual_max_parceiros}% do inventário municipal para permutas).
+                      </span>
+                    </p>
+                  </div>
+
+                  {/* Caixa de destaque com a quantidade de pontos sorteados */}
+                  <div className="flex items-center gap-3">
+                    <div className="rounded-2xl bg-[#1E2C3E] text-white px-5 py-3 text-center">
+                      <div className="text-[10px] uppercase font-bold text-[#F7C631]">Pontos Sorteados</div>
+                      <div className="text-3xl font-black leading-none mt-1">{ultimoSorteioInfo.qtdPontos}</div>
+                      <div className="text-[10px] text-slate-300 mt-1">escolha aleatória</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMapaAberto(false)}
+                      className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 cursor-pointer"
+                      title="Recolher mapa"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#E04428]">
+                    <span className="w-3 h-3 rounded-full bg-[#E04428] border border-[#1E2C3E]" /> Seus {ultimoSorteioInfo.qtdPontos} pontos sorteados
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-slate-500">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/60" /> Demais pontos livres da cidade
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-slate-500">
+                    <span className="w-2.5 h-2.5 rounded-full bg-slate-400" /> Ocupados nesta rodada
+                  </span>
+                </div>
+
+                <SelectPointsMap pontos={pontosMapa} selecionados={pontosSorteadosIds} somenteLeitura />
+
+                {ultimoSorteioInfo.pontosDetalhes.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="text-xs font-bold text-[#1E2C3E] mb-2">
+                      Lista dos {ultimoSorteioInfo.pontosDetalhes.length} pontos sorteados aleatoriamente:
+                    </div>
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {ultimoSorteioInfo.pontosDetalhes.map((pt) => (
+                        <div key={pt.id} className="text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                          <div className="font-bold text-[#1E2C3E] truncate">{pt.descricao}</div>
+                          <div className="text-slate-500 truncate">{pt.categoria}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================= ABA 2: VALIDADOR / BAIXA DE VOUCHERS (BILHETERIA) ================= */}
         {aba === 'vouchers' && (
           <div className="grid lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 space-y-4 h-fit">
@@ -550,8 +1035,8 @@ export const App: React.FC = () => {
               </div>
               <h2 className="text-xl font-black text-[#1E2C3E]">Validar & Dar Baixa em Voucher</h2>
               <p className="text-xs text-slate-500">
-                Digite ou escaneie o código apresentado pelo ganhador no App Artdoor para confirmar a entrega e bloquear
-                uso duplicado.
+                Quando um ganhador chegar com o código gerado no App Artdoor, digite-o abaixo para confirmar a
+                autenticidade, entregar o prêmio cultural e bloquear uso duplicado.
               </p>
 
               <form onSubmit={validarVoucher} className="space-y-3">
@@ -625,194 +1110,41 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* ================= ABA 2: PRÊMIOS CULTURAIS & COTA ================= */}
-        {aba === 'premios' && resumo && (
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-              <div className="rounded-xl bg-[#1E2C3E] text-white p-4">
-                <div className="text-xs text-[#F7C631] font-bold uppercase">Cota de Contrapartida (Permuta)</div>
-                <div className="text-2xl font-black mt-1">
-                  {resumo.cota.saldo_disponivel} pontos disponíveis
-                </div>
-                <div className="text-xs text-slate-300 mt-0.5">
-                  Regra vigente: {resumo.cota.pontos_por_premio} pontos por produto cultural • Total liberado: {resumo.cota.cota_total} pts
-                </div>
-              </div>
-
-              <h3 className="font-extrabold text-sm text-[#1E2C3E]">Prêmios Disponibilizados ({resumo.premios.length})</h3>
-              <div className="divide-y divide-slate-100">
-                {resumo.premios.map((pr: any) => (
-                  <div key={pr.id} className="py-2.5 text-sm">
-                    <div className="font-bold text-[#1E2C3E]">{pr.nome}</div>
-                    <div className="text-xs text-slate-500">
-                      {pr.rodada_codigo ? `Rodada ${pr.rodada_codigo}` : 'Prêmio da Mostra'} • Troca: {pr.percentual_troca}% pts
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <form onSubmit={cadastrarPremio} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 h-fit">
-              <h3 className="font-extrabold text-sm text-[#1E2C3E] flex items-center gap-1.5">
-                <Plus className="w-4 h-4 text-[#E04428]" /> Disponibilizar Novo Produto Cultural
-              </h3>
-              <input
-                required
-                placeholder="Ex.: Par de Ingressos — Espetáculo de Dança *"
-                value={novoPremio.nome}
-                onChange={(e) => setNovoPremio({ ...novoPremio, nome: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-              <select
-                value={novoPremio.rodada_id}
-                onChange={(e) => setNovoPremio({ ...novoPremio, rodada_id: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              >
-                <option value="">Selecione a Rodada...</option>
-                {(resumo.rodadas || []).map((r: any) => (
-                  <option key={r.id} value={r.id}>Rodada {r.codigo} ({r.data_inicio} a {r.data_fim})</option>
-                ))}
-              </select>
-              <textarea
-                rows={2}
-                placeholder="Instruções de uso / retirada na bilheteria"
-                value={novoPremio.descricao}
-                onChange={(e) => setNovoPremio({ ...novoPremio, descricao: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-[#0088CC] hover:bg-[#0074AD] text-white font-bold text-sm cursor-pointer"
-              >
-                Cadastrar Prêmio e Liberar +{resumo.cota.pontos_por_premio} Pontos
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* ================= ABA 3: MAPA DE PERMUTA + PRÉVIA 3D ================= */}
-        {aba === 'pontos' && resumo && (
-          <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-extrabold text-[#1E2C3E]">
-                    Escolha até {resumo.cota.cota_total} Pontos de Contrapartida no Mapa
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Inventário unificado: pontos escolhidos aqui ficam bloqueados automaticamente para anunciantes pagos.
-                  </p>
-                </div>
-                <select
-                  value={rodadaSel}
-                  onChange={(e) => setRodadaSel(Number(e.target.value))}
-                  className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-mono font-bold"
-                >
-                  {(resumo.rodadas || []).map((r: any) => (
-                    <option key={r.id} value={r.id}>Rodada {r.codigo}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center justify-between text-xs">
-                <span>Selecionados: <strong className="text-[#0088CC]">{pontosSel.length}</strong> / {resumo.cota.cota_total}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const livres = pontosMapa
-                      .filter((p) => p.disponibilidade === 'disponivel' && !pontosSel.includes(p.id))
-                      .slice(0, Math.max(0, resumo.cota.cota_total - pontosSel.length))
-                      .map((p) => p.id);
-                    setPontosSel((prev) => [...prev, ...livres]);
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#0088CC] text-white font-bold cursor-pointer"
-                >
-                  Preencher minha cota ({resumo.cota.cota_total} pts)
-                </button>
-              </div>
-
-              <SelectPointsMap pontos={pontosMapa} selecionados={pontosSel} onTogglePonto={togglePonto} />
-            </div>
-
-            <form onSubmit={alocarContrapartida} className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 h-fit">
-              <h3 className="font-extrabold text-base text-[#1E2C3E]">Anúncio do Parceiro (Verso)</h3>
-              <PreviewCard3D
-                anuncioTitulo={anuncioTitulo}
-                criativoUrl={criativoUrl}
-                ctaUrl={ctaUrl}
-                marca={resumo.parceiro.nome}
-                selo="PARCEIRO CULTURAL"
-              />
-              <input
-                required
-                placeholder="Chamada cultural (ex.: Temporada de Teatro) *"
-                value={anuncioTitulo}
-                onChange={(e) => setAnuncioTitulo(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-              <input
-                placeholder="Site ou bilheteria online"
-                value={ctaUrl}
-                onChange={(e) => setCtaUrl(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-              <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl py-3 text-xs font-bold text-[#0088CC] cursor-pointer">
-                <Upload className="w-4 h-4" />
-                <span>{criativoUrl ? 'Arte enviada ✓' : 'Enviar Arte do Parceiro'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    const res = await uploadArte(f);
-                    setCriativoUrl(res.url);
-                  }}
-                />
-              </label>
-              <button
-                type="submit"
-                className="w-full py-3 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white font-extrabold text-sm cursor-pointer"
-              >
-                CONFIRMAR PERMUTA DE PONTOS
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* ================= ABA 4: RELATÓRIO EM PDF ================= */}
+        {/* ================= ABA 3: RELATÓRIO EM PDF ================= */}
         {aba === 'relatorios' && resumo && (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
-                <h2 className="text-xl font-extrabold text-[#1E2C3E]">Relatório da Parceria Cultural — {resumo.parceiro.nome}</h2>
+                <h2 className="text-xl font-extrabold text-[#1E2C3E]">
+                  Relatório de Parceria Cultural — {resumo.parceiro?.nome}
+                </h2>
                 <p className="text-xs text-slate-500">
-                  Vigência do contrato: {resumo.parceiro.data_assinatura || '—'} até {resumo.parceiro.data_renovacao || '—'} • Dados agregados (LGPD)
+                  Vigência: {resumo.parceiro?.data_assinatura || '—'} até {resumo.parceiro?.data_renovacao || '—'} • Dados
+                  100% agregados conforme a LGPD.
                 </p>
               </div>
               <button
                 onClick={() => window.print()}
-                className="no-print inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E2C3E] text-white text-xs font-bold cursor-pointer"
+                className="no-print inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E2C3E] hover:bg-[#0088CC] text-white text-xs font-bold cursor-pointer"
               >
                 <Printer className="w-4 h-4" /> Baixar Relatório em PDF
               </button>
             </div>
 
-            <div className="grid sm:grid-cols-4 gap-4 text-center">
-              <div className="bg-slate-50 rounded-xl p-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+              <div className="bg-slate-50 rounded-2xl p-4">
                 <div className="text-2xl font-black text-[#1E2C3E]">{resumo.premios.length}</div>
                 <div className="text-xs text-slate-500">Prêmios Ofertados</div>
               </div>
-              <div className="bg-slate-50 rounded-xl p-4">
-                <div className="text-2xl font-black text-[#0088CC]">{resumo.cota.pontos_alocados}</div>
+              <div className="bg-slate-50 rounded-2xl p-4">
+                <div className="text-2xl font-black text-[#0088CC]">{cota.pontos_alocados}</div>
                 <div className="text-xs text-slate-500">Pontos Divulgados</div>
               </div>
-              <div className="bg-slate-50 rounded-xl p-4">
+              <div className="bg-slate-50 rounded-2xl p-4">
                 <div className="text-2xl font-black text-[#E04428]">{vouchers.length}</div>
                 <div className="text-xs text-slate-500">Vouchers Resgatados</div>
               </div>
-              <div className="bg-slate-50 rounded-xl p-4">
+              <div className="bg-slate-50 rounded-2xl p-4">
                 <div className="text-2xl font-black text-emerald-600">
                   {vouchers.filter((v) => v.status === 'UTILIZADO').length}
                 </div>

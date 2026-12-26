@@ -11,6 +11,9 @@ import { consultarCnpjReceita, formatarCnpj, limparCnpj, validarCnpj } from '../
 export const parceirosPortalRouter = Router();
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
 
+const TIPOS_CRIATIVO_ACEITOS = new Set(['image/png', 'image/webp', 'image/jpeg', 'image/jpg']);
+const TAMANHO_MAX_CRIATIVO_BYTES = 2 * 1024 * 1024; // 2 MB
+
 const uploadsDir = path.resolve(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 const upload = multer({
@@ -21,7 +24,14 @@ const upload = multer({
       cb(null, `parceiro_${Date.now()}_${safe}`);
     },
   }),
-  limits: { fileSize: 20 * 1024 * 1024 },
+  limits: { fileSize: TAMANHO_MAX_CRIATIVO_BYTES },
+  fileFilter: (_req, file, cb) => {
+    if (!TIPOS_CRIATIVO_ACEITOS.has(file.mimetype.toLowerCase())) {
+      cb(new Error('Formato não suportado. Envie uma imagem PNG, WEBP ou JPG.'));
+      return;
+    }
+    cb(null, true);
+  },
 });
 
 interface ParceiroPayload {
@@ -76,6 +86,15 @@ async function getCfgNum(chave: string, padrao: number): Promise<number> {
   const r = await database.get('SELECT valor FROM configuracoes_sistema WHERE chave = ?', [chave]);
   const n = Number(r?.valor);
   return Number.isFinite(n) ? n : padrao;
+}
+
+function shuffleArray<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
 }
 
 // ======================== AUTH PARCEIRO ========================
@@ -236,15 +255,25 @@ parceirosPortalRouter.post(
   })
 );
 
-parceirosPortalRouter.post('/upload', exigirParceiro, upload.single('arquivo'), (req, res) => {
-  if (!req.file) {
-    res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
-    return;
-  }
-  res.json({ url: `/uploads/${req.file.filename}`, nome_original: req.file.originalname });
+parceirosPortalRouter.post('/upload', exigirParceiro, (req, res) => {
+  upload.single('arquivo')(req, res, (err: any) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(400).json({ erro: 'O arquivo excede o limite máximo de 2 MB.' });
+        return;
+      }
+      res.status(400).json({ erro: err.message || 'Falha no upload da arte.' });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
+      return;
+    }
+    res.json({ url: `/uploads/${req.file.filename}`, nome_original: req.file.originalname });
+  });
 });
 
-// ======================== PAINEL & COTA DE PONTOS DE CONTRAPARTIDA ========================
+// ======================== PAINEL, REGRAS DE PERMUTA (10% DA CIDADE) E SORTEIO ========================
 
 parceirosPortalRouter.get(
   '/resumo',
@@ -259,11 +288,12 @@ parceirosPortalRouter.get(
        WHERE pa.id = ?`,
       [pid]
     );
+    const cidadeId = Number(parceiro.cidade_id || 1);
+
     const mostra =
       (await database.get("SELECT * FROM mostras WHERE cidade_id = ? AND status = 'ativa' ORDER BY id DESC LIMIT 1", [
-        parceiro.cidade_id,
-      ])) ||
-      (await database.get('SELECT * FROM mostras WHERE cidade_id = ? ORDER BY id DESC LIMIT 1', [parceiro.cidade_id]));
+        cidadeId,
+      ])) || (await database.get('SELECT * FROM mostras WHERE cidade_id = ? ORDER BY id DESC LIMIT 1', [cidadeId]));
 
     const rodadas = mostra
       ? await database.all('SELECT * FROM rodadas WHERE mostra_id = ? ORDER BY numero ASC', [mostra.id])
@@ -285,26 +315,229 @@ parceirosPortalRouter.get(
       [pid]
     );
 
-    const pontosPorPremio = await getCfgNum('cota_pontos_por_premio_parceiro', 10);
+    const totalPontosCidade = Number(
+      (
+        await database.get(
+          "SELECT COUNT(*) AS n FROM pontos WHERE cidade_id = ? AND ativo = ? AND lower(categoria) NOT LIKE '%teste alfa%'",
+          [cidadeId, boolVal(true)]
+        )
+      )?.n || 0
+    );
+
+    const [pontosPorPremio, percentualMaxParceiros] = await Promise.all([
+      getCfgNum('cota_pontos_por_premio_parceiro', 10),
+      getCfgNum('percentual_max_parceiros_cidade', 10),
+    ]);
+
+    const limiteGlobalRodada = Math.floor((totalPontosCidade * percentualMaxParceiros) / 100);
+
+    // Conta quantos pontos de parceiros (somando todos os parceiros da cidade) já estão ocupados em cada rodada
+    const ocupacaoRows = await database.all(
+      `SELECT rp.rodada_id, COUNT(*) AS total
+       FROM reservas_pontos rp
+       JOIN pontos p ON p.id = rp.ponto_id
+       WHERE p.cidade_id = ? AND rp.origem = 'parceiro'
+       GROUP BY rp.rodada_id`,
+      [cidadeId]
+    );
+    const ocupadosGlobalPorRodada: Record<number, number> = {};
+    for (const row of ocupacaoRows) {
+      ocupadosGlobalPorRodada[Number(row.rodada_id)] = Number(row.total);
+    }
+
     const cotaTotal = premios.length * pontosPorPremio;
     const pontosAlocados = campanhas.reduce((acc, c) => acc + safeJson(c.pontos_ids_json).length, 0);
 
     res.json({
       parceiro: { ...parceiro, id: Number(parceiro.id) },
-      mostra: mostra ? { id: Number(mostra.id), codigo: mostra.codigo, titulo: mostra.titulo } : null,
+      mostra: mostra
+        ? {
+            id: Number(mostra.id),
+            codigo: mostra.codigo,
+            titulo: mostra.titulo,
+            data_inicio: rodadas[0]?.data_inicio || mostra.data_inicio || '',
+            data_fim: rodadas[rodadas.length - 1]?.data_fim || mostra.data_fim || '',
+          }
+        : null,
       rodadas: rodadas.map((r) => ({ ...r, id: Number(r.id) })),
       cota: {
         pontos_por_premio: pontosPorPremio,
+        percentual_max_parceiros: percentualMaxParceiros,
+        total_pontos_cidade: totalPontosCidade,
+        limite_global_rodada: limiteGlobalRodada,
+        ocupados_global_por_rodada: ocupadosGlobalPorRodada,
         cota_total: cotaTotal,
         pontos_alocados: pontosAlocados,
         saldo_disponivel: Math.max(0, cotaTotal - pontosAlocados),
       },
-      premios: premios.map((p) => ({ ...p, id: Number(p.id) })),
+      premios: premios.map((p) => ({
+        ...p,
+        id: Number(p.id),
+        pontos_alocados: safeJson(p.pontos_alocados_json),
+      })),
       campanhas: campanhas.map((c) => ({ ...c, id: Number(c.id), pontos_ids: safeJson(c.pontos_ids_json) })),
     });
   })
 );
 
+// Fluxo unificado: cadastra 1 prêmio cultural + sorteia aleatoriamente os pontos livres (respeitando teto de 10% da cidade)
+parceirosPortalRouter.post(
+  '/premios-com-sorteio',
+  exigirParceiro,
+  wrap(async (req, res) => {
+    const pid = req.parceiroUser.parceiro_id;
+    const parceiro = await database.get('SELECT cidade_id, nome FROM parceiros WHERE id = ?', [pid]);
+    const cidadeId = Number(parceiro?.cidade_id || 1);
+
+    const {
+      mostra_id,
+      rodada_id,
+      nome,
+      descricao = '',
+      percentual_troca = 70,
+      anuncio_titulo,
+      criativo_url = '',
+      cta_url = 'https://www.artdoor.com.br',
+    } = req.body ?? {};
+
+    if (!nome || !mostra_id || !rodada_id) {
+      res.status(400).json({ erro: 'Informe o produto cultural, a Mostra e a Rodada.' });
+      return;
+    }
+
+    const ctaLimpa = String(cta_url || '').trim();
+    if (ctaLimpa && !/^https:\/\/[^\s]+$/i.test(ctaLimpa)) {
+      res.status(400).json({ erro: 'O link de destino (CTA) deve começar com https://.' });
+      return;
+    }
+
+    const [pontosPorPremio, percentualMaxParceiros] = await Promise.all([
+      getCfgNum('cota_pontos_por_premio_parceiro', 10),
+      getCfgNum('percentual_max_parceiros_cidade', 10),
+    ]);
+
+    const totalPontosCidade = Number(
+      (
+        await database.get(
+          "SELECT COUNT(*) AS n FROM pontos WHERE cidade_id = ? AND ativo = ? AND lower(categoria) NOT LIKE '%teste alfa%'",
+          [cidadeId, boolVal(true)]
+        )
+      )?.n || 0
+    );
+
+    const limiteGlobalRodada = Math.floor((totalPontosCidade * percentualMaxParceiros) / 100);
+    const ocupadosParceirosRodada = Number(
+      (
+        await database.get(
+          `SELECT COUNT(*) AS n
+           FROM reservas_pontos rp
+           JOIN pontos p ON p.id = rp.ponto_id
+           WHERE p.cidade_id = ? AND rp.rodada_id = ? AND rp.origem = 'parceiro'`,
+          [cidadeId, Number(rodada_id)]
+        )
+      )?.n || 0
+    );
+
+    const saldoGlobalRodada = Math.max(0, limiteGlobalRodada - ocupadosParceirosRodada);
+    if (saldoGlobalRodada <= 0) {
+      res.status(409).json({
+        erro: `Limite de permuta cultural atingido nesta rodada (${ocupadosParceirosRodada}/${limiteGlobalRodada} pontos — teto máximo de ${percentualMaxParceiros}% da cidade). Selecione outra rodada.`,
+      });
+      return;
+    }
+
+    const qtdDesejada = Math.min(pontosPorPremio, saldoGlobalRodada);
+
+    // Busca pontos disponíveis nesta rodada (excluindo Teste Alfa e pontos já ocupados por anunciantes ou parceiros)
+    const pontosLivres = await database.all(
+      `SELECT p.id, p.descricao, p.categoria, p.bairro, p.latitude, p.longitude
+       FROM pontos p
+       WHERE p.cidade_id = ?
+         AND p.ativo = ?
+         AND lower(p.categoria) NOT LIKE '%teste alfa%'
+         AND NOT EXISTS (
+           SELECT 1 FROM reservas_pontos rp WHERE rp.ponto_id = p.id AND rp.rodada_id = ?
+         )`,
+      [cidadeId, boolVal(true), Number(rodada_id)]
+    );
+
+    if (pontosLivres.length === 0) {
+      res.status(409).json({ erro: 'Não há pontos livres disponíveis nesta rodada para sorteio.' });
+      return;
+    }
+
+    const sorteados = shuffleArray(pontosLivres).slice(0, Math.min(qtdDesejada, pontosLivres.length));
+    const sorteadosIds = sorteados.map((p) => Number(p.id));
+    const tituloAnuncioFinal = String(anuncio_titulo || `${parceiro?.nome || 'Parceiro'} — ${nome}`).trim();
+
+    const { premioId, campanhaId } = await withTransaction(async (tx) => {
+      const pInfo = await tx.run(
+        `INSERT INTO premios (mostra_id, rodada_id, parceiro_id, nome, descricao, percentual_troca, anuncio_url, pontos_alocados_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          Number(mostra_id),
+          Number(rodada_id),
+          pid,
+          String(nome).trim(),
+          descricao,
+          Number(percentual_troca),
+          criativo_url,
+          JSON.stringify(sorteadosIds),
+        ]
+      );
+      const prId = pInfo.lastInsertRowid;
+
+      const cInfo = await tx.run(
+        `INSERT INTO campanhas_parceiros
+          (parceiro_id, premio_id, cidade_id, mostra_id, rodada_id, pontos_ids_json, anuncio_titulo, criativo_url, cta_url, status_criativo)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente_aprovacao')`,
+        [
+          pid,
+          prId,
+          cidadeId,
+          Number(mostra_id),
+          Number(rodada_id),
+          JSON.stringify(sorteadosIds),
+          tituloAnuncioFinal,
+          criativo_url,
+          ctaLimpa || 'https://www.artdoor.com.br',
+        ]
+      );
+      const campId = cInfo.lastInsertRowid;
+
+      for (const pontoId of sorteadosIds) {
+        await tx.run(
+          `INSERT INTO reservas_pontos (ponto_id, rodada_id, origem, entidade_id, status, anuncio_url)
+           VALUES (?, ?, 'parceiro', ?, 'confirmado', ?)`,
+          [pontoId, Number(rodada_id), campId, criativo_url || '']
+        );
+      }
+
+      return { premioId: prId, campanhaId: campId };
+    });
+
+    res.status(201).json({
+      premio: await database.get('SELECT * FROM premios WHERE id = ?', [premioId]),
+      campanha: await database.get('SELECT * FROM campanhas_parceiros WHERE id = ?', [campanhaId]),
+      pontos_sorteados: sorteados.map((p) => ({
+        id: Number(p.id),
+        descricao: p.descricao,
+        categoria: p.categoria,
+        bairro: p.bairro || '',
+        latitude: Number(p.latitude),
+        longitude: Number(p.longitude),
+      })),
+      pontos_sorteados_ids: sorteadosIds,
+      qtd_sorteada: sorteadosIds.length,
+      pontos_por_premio: pontosPorPremio,
+      percentual_max_parceiros: percentualMaxParceiros,
+      limite_global_rodada: limiteGlobalRodada,
+      ocupados_global_apos: ocupadosParceirosRodada + sorteadosIds.length,
+    });
+  })
+);
+
+// Mantém rota legada caso chamada separadamente
 parceirosPortalRouter.post(
   '/premios',
   exigirParceiro,
@@ -324,7 +557,7 @@ parceirosPortalRouter.post(
   })
 );
 
-// Mapa de pontos disponíveis para o parceiro escolher sua contrapartida de permuta
+// Mapa de pontos da cidade na rodada (para visualização dos pontos sorteados na permuta)
 parceirosPortalRouter.get(
   '/mapa-disponibilidade',
   exigirParceiro,
@@ -362,61 +595,6 @@ parceirosPortalRouter.get(
         };
       }),
     });
-  })
-);
-
-parceirosPortalRouter.post(
-  '/alocar-pontos',
-  exigirParceiro,
-  wrap(async (req, res) => {
-    const pid = req.parceiroUser.parceiro_id;
-    const parceiro = await database.get('SELECT cidade_id FROM parceiros WHERE id = ?', [pid]);
-    const { mostra_id, rodada_id, premio_id = null, pontos_ids = [], anuncio_titulo, criativo_url = '', cta_url = 'https://www.artdoor.com.br' } = req.body ?? {};
-
-    const pts = Array.from(new Set((Array.isArray(pontos_ids) ? pontos_ids : []).map(Number).filter((n) => n > 0)));
-    if (pts.length === 0 || !rodada_id || !anuncio_titulo) {
-      res.status(400).json({ erro: 'Selecione a rodada, os pontos de contrapartida e o título do anúncio.' });
-      return;
-    }
-
-    // Valida cota de permuta do parceiro
-    const pontosPorPremio = await getCfgNum('cota_pontos_por_premio_parceiro', 10);
-    const totalPremios = Number((await database.get('SELECT COUNT(*) AS n FROM premios WHERE parceiro_id = ?', [pid]))?.n || 0);
-    const cotaMax = totalPremios * pontosPorPremio;
-    if (pts.length > cotaMax) {
-      res.status(400).json({ erro: `Sua cota atual permite até ${cotaMax} pontos (${totalPremios} prêmio(s) × ${pontosPorPremio} pts).` });
-      return;
-    }
-
-    // Verifica disponibilidade no inventário unificado
-    const ph = pts.map(() => '?').join(',');
-    const conflitos = await database.all(
-      `SELECT ponto_id FROM reservas_pontos WHERE rodada_id = ? AND ponto_id IN (${ph})`,
-      [Number(rodada_id), ...pts]
-    );
-    if (conflitos.length > 0) {
-      res.status(409).json({ erro: `${conflitos.length} ponto(s) selecionado(s) já estão ocupados nesta rodada.` });
-      return;
-    }
-
-    const campId = await withTransaction(async (tx) => {
-      const info = await tx.run(
-        `INSERT INTO campanhas_parceiros (parceiro_id, premio_id, cidade_id, mostra_id, rodada_id, pontos_ids_json, anuncio_titulo, criativo_url, cta_url, status_criativo)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente_aprovacao')`,
-        [pid, premio_id ? Number(premio_id) : null, Number(parceiro.cidade_id), Number(mostra_id), Number(rodada_id), JSON.stringify(pts), String(anuncio_titulo).trim(), criativo_url, cta_url]
-      );
-      const cid = info.lastInsertRowid;
-      for (const pontoId of pts) {
-        await tx.run(
-          `INSERT INTO reservas_pontos (ponto_id, rodada_id, origem, entidade_id, status, anuncio_url)
-           VALUES (?, ?, 'parceiro', ?, 'confirmado', ?)`,
-          [pontoId, Number(rodada_id), cid, criativo_url || '']
-        );
-      }
-      return cid;
-    });
-
-    res.status(201).json(await database.get('SELECT * FROM campanhas_parceiros WHERE id = ?', [campId]));
   })
 );
 

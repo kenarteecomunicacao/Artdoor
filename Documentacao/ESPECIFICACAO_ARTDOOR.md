@@ -136,13 +136,14 @@
 ---
 
 ## 6B. Admin Parceiros (Webapp de Autoatendimento para Parceiros Culturais)
-- **Plataforma:** Exclusivamente web (ao mesmo molde do Admin Anunciantes), com foco em autonomia dos parceiros culturais (teatros, cinemas, circos, casas de show, livrarias, sebos etc.).
-- **Cadastro Único e Contrato:** Login e senha vinculados ao cadastro do parceiro (tipo de parceiro, dados institucionais e acompanhamento da vigência/renovação do contrato de parceria).
-- **Gestão de Prêmios (Produtos Culturais):** Cadastro dos prêmios disponibilizados por rodada (nome, descrição, quantidade, validade e instruções de retirada/uso), sujeitos à validação rápida no Admin ArtDoor.
-- **Mapa Interativo de Pontos (Permuta / Contrapartida):** Em vez de pagamento em Bolepix, o parceiro visualiza sua **cota de pontos disponíveis de contrapartida** (proporcional aos prêmios oferecidos, conforme regra configurada no Admin ArtDoor) e seleciona diretamente no mapa os pontos **Disponíveis** — bloqueando-os automaticamente no mapa do Admin Anunciantes.
-- **Upload do Anúncio:** Envio do criativo do parceiro com validação automática, prévia 3D da carta girando e aprovação em 1 clique no Admin ArtDoor.
-- **Validação / Baixa de Vouchers (Bilheteria / Balcão):** Tela simples (responsiva para uso inclusive no celular da bilheteria/balcão) para ler o QR Code ou digitar o código de resgate apresentado pelo ganhador, marcando o prêmio como **Utilizado** e impedindo uso duplicado.
-- **Relatórios:** Alcance e perfil agregado/anonimizado por ponto + acompanhamento de prêmios resgatados/validados, com **download em PDF**.
+- **Plataforma:** Exclusivamente web (ao mesmo molde do Admin Anunciantes), com foco em autonomia dos parceiros culturais (teatros, cinemas, circos, casas de show, livrarias, sebos, museus e plataformas culturais/streaming).
+- **Cadastro Único via CNPJ (Receita Federal) e Regulamento:** Preenchimento automático via CNPJ (Razão Social, Fantasia, CNAE, Endereço) com **bloqueio automático para CNPJs não-ativos**, além do **Regulamento de Parceria Cultural da KEN** ([REGULAMENTO_PARCEIROS.md](file:///C:/Users/Reinofy/ARTDOOR/Documentacao/REGULAMENTO_PARCEIROS.md)) acessível no portal e com aceite obrigatório no cadastro.
+- **1ª Aba Unificada — Prêmios & Pontos (Sorteio Aleatório + Teto de 10%):**
+  - Ao cadastrar **1 prêmio cultural** (ex.: par de ingressos, voucher livro de literatura, assinatura mensal Spotify/Prime Video) junto ao criativo do verso da carta, o sistema **sorteia aleatoriamente** os pontos livres da cidade (padrão inicial: **10 pontos por prêmio**, configurável no Admin ArtDoor) e abre automaticamente o mapa com os pontos sorteados e a caixa de quantidade informando a escolha aleatória.
+  - **Teto Global de Permuta:** Limitado a **10% da quantidade de pontos da cidade por rodada** (somando todos os parceiros culturais — percentual editável no Admin ArtDoor), preservando ao menos 90% do inventário municipal para venda comercial.
+  - Os pontos sorteados são bloqueados imediatamente no mapa do Admin Anunciantes (inventário unificado) e o criativo segue para aprovação em 1 clique no Admin ArtDoor.
+- **2ª Aba — Validação / Baixa de Vouchers (Bilheteria / Balcão):** Tela simples (responsiva inclusive para celular da bilheteria/balcão) para digitar ou ler o código de resgate apresentado pelo ganhador, marcando o prêmio como **Utilizado** e impedindo uso duplicado.
+- **3ª Aba — Relatórios (PDF):** Alcance e perfil agregado/anonimizado (LGPD) + acompanhamento de prêmios resgatados/validados, com **download em PDF**.
 
 ---
 
