@@ -5,6 +5,7 @@ node_modules/
 dist/
 build/
 .vite/
+.expo/
 *.tsbuildinfo
 
 # Variáveis de ambiente e segredos (NUNCA versionar)

@@ -76,3 +76,19 @@ services:
         value: https://artdoor-anunciantes.onrender.com
       - key: VITE_URL_PARCEIROS
         value: https://artdoor-parceiros.onrender.com
+      - key: VITE_URL_APP
+        value: https://artdoor-app.onrender.com
+
+  - type: web
+    name: artdoor-app
+    runtime: static
+    rootDir: App Mobile
+    buildCommand: npm install --include=dev && npm run build:web
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: EXPO_PUBLIC_API_URL
+        value: https://artdoor-api.onrender.com
