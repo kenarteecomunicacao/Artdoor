@@ -1726,8 +1726,8 @@ function haversineMetros(lat1: number, lon1: number, lat2: number, lon2: number)
 
 initAppDatabase()
   .then(() => {
-    app.listen(PORT, () => {
-      console.log(`ARTDOOR Backend (KEN) rodando em http://localhost:${PORT} [${isPostgres ? 'Supabase PostgreSQL+PostGIS' : 'SQLite local'}]`);
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`ARTDOOR Backend (KEN) rodando na porta ${PORT} [${isPostgres ? 'Supabase PostgreSQL+PostGIS' : 'SQLite local'}]`);
     });
   })
   .catch((err) => {
