@@ -3,11 +3,11 @@ import { Pool, type PoolClient } from 'pg';
 import bcrypt from 'bcryptjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db as sqliteDb, initDatabase as initSqlite } from './db.js';
 
 export const isPostgres = Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim());
 
 let pool: Pool | null = null;
+let sqliteDb: any = null;
 
 if (isPostgres) {
   pool = new Pool({
@@ -119,7 +119,9 @@ export async function initAppDatabase(): Promise<void> {
     }
     console.log('Conectado ao Supabase (PostgreSQL + PostGIS + Fases 1-4) com sucesso!');
   } else {
-    initSqlite();
+    const sqliteMod = await import('./db.js');
+    sqliteDb = sqliteMod.db;
+    sqliteMod.initDatabase();
     console.log('Rodando em modo local (SQLite). Defina DATABASE_URL no .env para usar o Supabase.');
   }
 }

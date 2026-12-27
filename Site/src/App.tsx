@@ -19,6 +19,7 @@ import { PublicMap, type PontoPublico } from './components/PublicMap';
 import { RegulamentoSection } from './components/RegulamentoSection';
 import { PoliticaPrivacidadeSection, TermosUsoSection } from './components/LegalDocumentsSection';
 import { SharedCardPage } from './pages/SharedCardPage';
+import { apiUrl, PORTAL_URLS } from './api';
 
 type Secao = 'inicio' | 'mapa' | 'artistas' | 'premios' | 'regulamento' | 'privacidade' | 'termos';
 
@@ -72,11 +73,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (rotaLink) return;
     Promise.all([
-      fetch('/api/publico/visao-geral').then((r) => r.json()),
-      fetch('/api/publico/mapa-rodada').then((r) => r.json()),
-      fetch('/api/publico/artistas').then((r) => r.json()),
-      fetch('/api/publico/premios').then((r) => r.json()),
-      fetch('/api/publico/ranking').then((r) => r.json()),
+      fetch(apiUrl('/api/publico/visao-geral')).then((r) => r.json()),
+      fetch(apiUrl('/api/publico/mapa-rodada')).then((r) => r.json()),
+      fetch(apiUrl('/api/publico/artistas')).then((r) => r.json()),
+      fetch(apiUrl('/api/publico/premios')).then((r) => r.json()),
+      fetch(apiUrl('/api/publico/ranking')).then((r) => r.json()),
     ])
       .then(([v, m, a, p, rk]) => {
         setVisao(v);
@@ -147,7 +148,7 @@ export const App: React.FC = () => {
           </nav>
 
           <a
-            href="http://localhost:8081"
+            href={PORTAL_URLS.app}
             target="_blank"
             rel="noreferrer"
             className="hidden lg:inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white text-xs font-bold shadow-xs transition"
@@ -187,7 +188,7 @@ export const App: React.FC = () => {
 
                   <div className="flex flex-wrap items-center gap-3 pt-2">
                     <a
-                      href="http://localhost:8081"
+                      href={PORTAL_URLS.app}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white font-extrabold text-sm shadow-lg transition"
@@ -303,7 +304,7 @@ export const App: React.FC = () => {
                   </div>
                   <div className="mt-6">
                     <a
-                      href="http://localhost:5175"
+                      href={PORTAL_URLS.anunciantes}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white text-xs font-bold transition"
@@ -326,7 +327,7 @@ export const App: React.FC = () => {
                   </div>
                   <div className="mt-6">
                     <a
-                      href="http://localhost:5176"
+                      href={PORTAL_URLS.parceiros}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1E2C3E] hover:bg-[#0088CC] text-white text-xs font-bold transition"
@@ -637,7 +638,7 @@ export const App: React.FC = () => {
             <button onClick={() => navegar('privacidade')} className="hover:text-white cursor-pointer font-semibold text-emerald-300">
               Política de Privacidade (LGPD)
             </button>
-            <a href="http://localhost:5173" target="_blank" rel="noreferrer" className="hover:text-white">
+            <a href={PORTAL_URLS.admin} target="_blank" rel="noreferrer" className="hover:text-white">
               Admin Artdoor
             </a>
           </div>

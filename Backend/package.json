@@ -3,9 +3,14 @@
   "version": "1.0.0",
   "description": "API central do ecossistema ARTDOOR (KEN)",
   "type": "module",
+  "engines": {
+    "node": ">=20.18.0"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "build": "tsc",
     "start": "tsx src/server.ts",
+    "start:prod": "node dist/server.js",
     "seed": "tsx src/seed.ts",
     "migrate:supabase": "tsx src/migrate-supabase.ts",
     "typecheck": "tsc --noEmit"

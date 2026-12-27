@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Eye, MapPin, Smartphone } from 'lucide-react';
 import { Card3DWeb } from '../components/Card3DWeb';
+import { apiUrl, PORTAL_URLS } from '../api';
 
 interface SharedCardPageProps {
   codigo: string;
@@ -22,7 +23,7 @@ export const SharedCardPage: React.FC<SharedCardPageProps> = ({ codigo, onVoltar
           vid = `dev_${Math.random().toString(36).slice(2)}_${Date.now().toString(36)}`;
           localStorage.setItem('artdoor_vid', vid);
         }
-        const res = await fetch(`/api/publico/o/${encodeURIComponent(codigo)}?vid=${encodeURIComponent(vid)}`);
+        const res = await fetch(apiUrl(`/api/publico/o/${encodeURIComponent(codigo)}?vid=${encodeURIComponent(vid)}`));
         const json = await res.json();
         if (!res.ok) throw new Error(json.erro || 'Obra não encontrada.');
         setDados(json);
@@ -104,7 +105,7 @@ export const SharedCardPage: React.FC<SharedCardPageProps> = ({ codigo, onVoltar
 
                 <div className="pt-2">
                   <a
-                    href="http://localhost:8081"
+                    href={PORTAL_URLS.app}
                     target="_blank"
                     rel="noreferrer"
                     className="w-full py-3 px-5 rounded-xl bg-[#E04428] hover:bg-[#C8381E] text-white font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition"

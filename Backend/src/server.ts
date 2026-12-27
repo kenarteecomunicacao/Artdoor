@@ -16,6 +16,7 @@ import { parceirosPortalRouter } from './routes/parceiros.js';
 import { consultarCnpjReceita } from './utils/cnpj.js';
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3333);
 
 const uploadsDir = path.resolve(process.cwd(), 'uploads');
