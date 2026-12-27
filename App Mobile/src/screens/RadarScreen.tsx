@@ -37,7 +37,15 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
   const [feedback, setFeedback] = useState('');
   const [alertaProximo, setAlertaProximo] = useState<any>(null);
   const [cartaRecemColetada, setCartaRecemColetada] = useState<any>(null);
+  const [gpsAtivo, setGpsAtivo] = useState(false);
   const notificadosRef = useRef<Set<number>>(new Set());
+  const watchSubRef = useRef<Location.LocationSubscription | null>(null);
+
+  useEffect(() => {
+    return () => {
+      watchSubRef.current?.remove();
+    };
+  }, []);
 
   const carregarRadar = useCallback(async () => {
     setLoading(true);
@@ -82,21 +90,37 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
 
   async function usarGpsReal() {
     try {
+      watchSubRef.current?.remove();
+      watchSubRef.current = null;
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        setFeedback('Permissão de GPS negada. Você pode continuar usando o simulador de locais de Salvador.');
+        setFeedback('Permissão de GPS negada. Ative a localização nas configurações do celular para testar na rua.');
         return;
       }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       setModoTeste(false);
+      setGpsAtivo(true);
       setCoords({
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
-        origem: 'Seu GPS em tempo real',
+        origem: 'GPS Ao Vivo (rastreando na rua)',
       });
       setFeedback('');
+
+      // Acompanhamento contínuo enquanto o usuário caminha pela cidade (atualiza a cada 10m ou 5s)
+      watchSubRef.current = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.High, distanceInterval: 10, timeInterval: 5000 },
+        (loc) => {
+          setCoords({
+            lat: loc.coords.latitude,
+            lng: loc.coords.longitude,
+            origem: 'GPS Ao Vivo (rastreando na rua)',
+          });
+        }
+      );
     } catch {
-      setFeedback('Não foi possível obter o GPS agora. Usando simulador de Salvador.');
+      setGpsAtivo(false);
+      setFeedback('Não foi possível obter o GPS agora. Verifique se o GPS está ligado e a página está em HTTPS.');
     }
   }
 
@@ -143,9 +167,12 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
                 {dados?.rodada ? `Rodada ${dados.rodada.codigo}` : 'Carregando rodada...'} • Cooldown: {dados?.cooldown_horas ?? 3}h
               </Text>
             </View>
-            <TouchableOpacity style={styles.gpsBtn} onPress={usarGpsReal}>
+            <TouchableOpacity
+              style={[styles.gpsBtn, gpsAtivo && { backgroundColor: '#10B981' }]}
+              onPress={usarGpsReal}
+            >
               <Ionicons name="navigate" size={16} color="#FFF" />
-              <Text style={styles.gpsBtnText}>GPS Real</Text>
+              <Text style={styles.gpsBtnText}>{gpsAtivo ? 'GPS Ao Vivo' : 'GPS Real'}</Text>
             </TouchableOpacity>
           </View>
 
@@ -159,6 +186,9 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
                 <TouchableOpacity
                   key={loc.nome}
                   onPress={() => {
+                    watchSubRef.current?.remove();
+                    watchSubRef.current = null;
+                    setGpsAtivo(false);
                     setModoTeste(true);
                     setCoords({ lat: loc.lat, lng: loc.lng, origem: `${loc.nome} (Simulação)` });
                   }}

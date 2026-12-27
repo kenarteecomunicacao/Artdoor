@@ -1,12 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 
 const TOKEN_KEY = '@artdoor_jogador_token';
 
-// Na web ou simulador local usa localhost:3333; em dispositivo físico pode sobrescrever via EXPO_PUBLIC_API_URL
+// Conecta diretamente na API em produção (Render + Supabase) para funcionar na rua no 4G/5G!
+// Para apontar para o servidor local, defina EXPO_PUBLIC_API_URL=http://localhost:3333
 export const API_BASE =
-  process.env.EXPO_PUBLIC_API_URL ||
-  (Platform.OS === 'android' ? 'http://10.0.2.2:3333' : 'http://localhost:3333');
+  process.env.EXPO_PUBLIC_API_URL || 'https://artdoor-api.onrender.com';
 
 let memoryToken: string | null = null;
 
