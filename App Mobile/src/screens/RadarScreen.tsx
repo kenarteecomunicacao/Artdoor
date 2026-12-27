@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -40,12 +41,22 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
   const [gpsAtivo, setGpsAtivo] = useState(false);
   const notificadosRef = useRef<Set<number>>(new Set());
   const watchSubRef = useRef<Location.LocationSubscription | null>(null);
+  const webWatchIdRef = useRef<number | null>(null);
+
+  const pararGps = useCallback(() => {
+    watchSubRef.current?.remove();
+    watchSubRef.current = null;
+    if (webWatchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(webWatchIdRef.current);
+      webWatchIdRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
-      watchSubRef.current?.remove();
+      pararGps();
     };
-  }, []);
+  }, [pararGps]);
 
   const carregarRadar = useCallback(async () => {
     setLoading(true);
@@ -89,9 +100,46 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
   }, [carregarRadar]);
 
   async function usarGpsReal() {
+    pararGps();
+    setFeedback('');
+
+    // No navegador do celular (iPhone Safari / Android Chrome), usa a API nativa de alta precisão do navegador
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setModoTeste(false);
+          setGpsAtivo(true);
+          setCoords({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            origem: 'GPS Ao Vivo (rastreando na rua)',
+          });
+          webWatchIdRef.current = navigator.geolocation.watchPosition(
+            (loc) => {
+              setCoords({
+                lat: loc.coords.latitude,
+                lng: loc.coords.longitude,
+                origem: 'GPS Ao Vivo (rastreando na rua)',
+              });
+            },
+            () => {},
+            { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+          );
+        },
+        (err) => {
+          setGpsAtivo(false);
+          if (err.code === 1) {
+            setFeedback('Permissão de GPS negada no navegador. Libere a Localização para este site nas configurações do celular.');
+          } else {
+            setFeedback('Sinal de GPS indisponível no momento. Tente em local aberto.');
+          }
+        },
+        { enableHighAccuracy: true, timeout: 15000 }
+      );
+      return;
+    }
+
     try {
-      watchSubRef.current?.remove();
-      watchSubRef.current = null;
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         setFeedback('Permissão de GPS negada. Ative a localização nas configurações do celular para testar na rua.');
@@ -105,9 +153,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
         lng: pos.coords.longitude,
         origem: 'GPS Ao Vivo (rastreando na rua)',
       });
-      setFeedback('');
 
-      // Acompanhamento contínuo enquanto o usuário caminha pela cidade (atualiza a cada 10m ou 5s)
       watchSubRef.current = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.High, distanceInterval: 10, timeInterval: 5000 },
         (loc) => {
@@ -120,7 +166,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
       );
     } catch {
       setGpsAtivo(false);
-      setFeedback('Não foi possível obter o GPS agora. Verifique se o GPS está ligado e a página está em HTTPS.');
+      setFeedback('Não foi possível obter o GPS agora. Verifique se o GPS está ligado.');
     }
   }
 
@@ -160,21 +206,24 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
         {/* Banner da Mostra e Localização */}
         <View style={styles.hero}>
           <View style={styles.heroTop}>
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={styles.heroTag}>RADAR ARTDOOR • POSTGIS</Text>
               <Text style={styles.heroTitle}>{dados?.mostra?.codigo || 'Salvador — Mostra Ativa'}</Text>
               <Text style={styles.heroSub}>
                 {dados?.rodada ? `Rodada ${dados.rodada.codigo}` : 'Carregando rodada...'} • Cooldown: {dados?.cooldown_horas ?? 3}h
               </Text>
             </View>
-            <TouchableOpacity
-              style={[styles.gpsBtn, gpsAtivo && { backgroundColor: '#10B981' }]}
-              onPress={usarGpsReal}
-            >
-              <Ionicons name="navigate" size={16} color="#FFF" />
-              <Text style={styles.gpsBtnText}>{gpsAtivo ? 'GPS Ao Vivo' : 'GPS Real'}</Text>
-            </TouchableOpacity>
           </View>
+
+          <TouchableOpacity
+            style={[styles.gpsBtnFull, gpsAtivo && { backgroundColor: '#10B981' }]}
+            onPress={usarGpsReal}
+          >
+            <Ionicons name="navigate" size={16} color="#FFF" />
+            <Text style={styles.gpsBtnText}>
+              {gpsAtivo ? 'GPS Ao Vivo Ativo (Rastreando na Rua)' : 'Ativar GPS Real (Testar na Rua)'}
+            </Text>
+          </TouchableOpacity>
 
           <Text style={styles.locLabel}>
             Posição atual: <Text style={{ fontWeight: '800', color: '#FFF' }}>{coords.origem}</Text>
@@ -186,8 +235,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
                 <TouchableOpacity
                   key={loc.nome}
                   onPress={() => {
-                    watchSubRef.current?.remove();
-                    watchSubRef.current = null;
+                    pararGps();
                     setGpsAtivo(false);
                     setModoTeste(true);
                     setCoords({ lat: loc.lat, lng: loc.lng, origem: `${loc.nome} (Simulação)` });
@@ -377,16 +425,18 @@ const styles = StyleSheet.create({
   heroTag: { color: CORES.yellow, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   heroTitle: { color: '#FFF', fontSize: 16, fontWeight: '800', marginTop: 2 },
   heroSub: { color: '#CBD5E1', fontSize: 12, marginTop: 2 },
-  gpsBtn: {
+  gpsBtnFull: {
+    marginTop: 12,
     backgroundColor: CORES.blue,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 12,
   },
-  gpsBtnText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
+  gpsBtnText: { color: '#FFF', fontSize: 13, fontWeight: '800' },
   locLabel: { color: '#CBD5E1', fontSize: 11, marginTop: 12 },
   chipsRow: { flexDirection: 'row', gap: 8 },
   chip: {
