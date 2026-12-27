@@ -14,3 +14,65 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+
+  - type: web
+    name: artdoor-admin
+    runtime: static
+    rootDir: Admin Artdoor
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://artdoor-api.onrender.com
+
+  - type: web
+    name: artdoor-anunciantes
+    runtime: static
+    rootDir: Admin Anunciantes
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://artdoor-api.onrender.com
+
+  - type: web
+    name: artdoor-parceiros
+    runtime: static
+    rootDir: Admin Parceiros
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://artdoor-api.onrender.com
+
+  - type: web
+    name: artdoor-site
+    runtime: static
+    rootDir: Site
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://artdoor-api.onrender.com
+      - key: VITE_URL_ADMIN
+        value: https://artdoor-admin.onrender.com
+      - key: VITE_URL_ANUNCIANTES
+        value: https://artdoor-anunciantes.onrender.com
+      - key: VITE_URL_PARCEIROS
+        value: https://artdoor-parceiros.onrender.com
