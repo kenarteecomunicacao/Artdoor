@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   Share,
@@ -50,12 +52,69 @@ export const AlbumScreen: React.FC<AlbumScreenProps> = ({ refreshKey, onPontosAt
       body: JSON.stringify({ coleta_id: cartaAberta.obra.coleta_id, canal }),
     });
     setLinkGerado(res);
+
+    const texto = `Encontrei "${cartaAberta.obra.titulo}" de ${cartaAberta.artista.nome_artistico} no Artdoor! Toque no link para girar a Carta 3D: ${res.url_curta}`;
+
+    if (canal === 'whatsapp') {
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(texto)}`;
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        Linking.openURL(waUrl).catch(() => {});
+      }
+      setMsgClique('WhatsApp aberto! Assim que seu amigo clicar no link e abrir a Carta 3D, seus pontos (2×) entram automaticamente.');
+      return;
+    }
+
+    if (canal === 'facebook') {
+      const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(res.url_curta)}&quote=${encodeURIComponent(texto)}`;
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.open(fbUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        Linking.openURL(fbUrl).catch(() => {});
+      }
+      setMsgClique('Link pronto para o Facebook! Cada dispositivo único que abrir a carta gera pontos.');
+      return;
+    }
+
+    if (canal === 'instagram') {
+      try {
+        if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+          await navigator.clipboard.writeText(res.url_curta);
+        }
+      } catch {
+        // ignora
+      }
+      setMsgClique('Link copiado! No Instagram, cole no Adesivo de Link dos Stories ou envie no Direct para pontuar (2× no 1º clique).');
+      return;
+    }
+
     try {
-      await Share.share({
-        message: `Encontrei "${cartaAberta.obra.titulo}" de ${cartaAberta.artista.nome_artistico} no Artdoor! Veja a obra girando: ${res.url_curta}`,
-      });
+      await Share.share({ message: texto });
     } catch {
-      // No navegador sem Web Share API, exibimos o link gerado no card abaixo
+      // Exibe o link no card abaixo
+    }
+  }
+
+  async function copiarLinkGerado() {
+    if (!linkGerado?.url_curta) return;
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(linkGerado.url_curta);
+      }
+      setMsgClique('Link copiado! Cole no WhatsApp, Instagram Direct ou Stories.');
+    } catch {
+      setMsgClique(`Copie o link: ${linkGerado.url_curta}`);
+    }
+  }
+
+  function abrirPreviaLink() {
+    if (!linkGerado?.url_curta) return;
+    const urlSemContar = `${linkGerado.url_curta}?sem_contar=1`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(urlSemContar, '_blank', 'noopener,noreferrer');
+    } else {
+      Linking.openURL(urlSemContar).catch(() => {});
     }
   }
 
@@ -231,17 +290,28 @@ export const AlbumScreen: React.FC<AlbumScreenProps> = ({ refreshKey, onPontosAt
                       <View style={styles.linkCard}>
                         <Text style={styles.linkUrl}>{linkGerado.url_curta}</Text>
                         <View style={styles.simRow}>
+                          <TouchableOpacity style={styles.simBtnOk} onPress={copiarLinkGerado}>
+                            <Text style={styles.simBtnText}>Copiar link</Text>
+                          </TouchableOpacity>
                           <TouchableOpacity
-                            style={styles.simBtnOk}
+                            style={[styles.simBtnOk, { backgroundColor: CORES.navy }]}
+                            onPress={abrirPreviaLink}
+                          >
+                            <Text style={styles.simBtnText}>Abrir Carta 3D</Text>
+                          </TouchableOpacity>
+                        </View>
+                        <View style={[styles.simRow, { marginTop: 6 }]}>
+                          <TouchableOpacity
+                            style={[styles.simBtnOk, { backgroundColor: '#10B981' }]}
                             onPress={() => simularClique(false)}
                           >
-                            <Text style={styles.simBtnText}>Simular clique de amigo (2×)</Text>
+                            <Text style={styles.simBtnText}>Teste: clique amigo (2×)</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={styles.simBtnBlock}
                             onPress={() => simularClique(true)}
                           >
-                            <Text style={styles.simBtnText}>Testar auto-clique</Text>
+                            <Text style={styles.simBtnText}>Teste: auto-clique</Text>
                           </TouchableOpacity>
                         </View>
                         {msgClique ? <Text style={styles.msgClique}>{msgClique}</Text> : null}

@@ -140,11 +140,15 @@ mobileRouter.post(
 );
 
 const DEFAULT_NOTIF_PREFS = {
+  notificacoes_ativas: true,
+  sons_ativos: true,
   obras_proximas: true,
   autores_completos: false,
   rodadas_premios: true,
   quizzes_pesquisas: true,
 };
+
+const PUBLIC_SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://artdoor-site.onrender.com').replace(/\/+$/, '');
 
 function parseNotifPrefs(raw?: string) {
   try {
@@ -644,7 +648,7 @@ mobileRouter.post(
 
     res.status(201).json({
       codigo,
-      url_curta: `https://www.artdoor.com.br/o/${codigo}`,
+      url_curta: `${PUBLIC_SITE_URL}/o/${codigo}`,
       canal,
       aviso_pontuacao: 'Ganhe pontos em dobro (2×) no 1º clique único válido de um amigo neste link!',
     });

@@ -32,6 +32,11 @@
       ]
     },
     "web": {
+      "name": "Artdoor — Arte Geolocalizada",
+      "shortName": "Artdoor",
+      "display": "standalone",
+      "themeColor": "#1E2C3E",
+      "backgroundColor": "#FFFFFF",
       "favicon": "./assets/logo-color.png",
       "bundler": "metro"
     },

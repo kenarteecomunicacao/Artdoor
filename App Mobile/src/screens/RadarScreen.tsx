@@ -13,7 +13,7 @@ import {
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
 import { apiMobile } from '../api';
-import { triggerLocalNotification } from '../notifications';
+import { playAlertSound, triggerLocalNotification, unlockAudio } from '../notifications';
 import { CORES } from '../theme';
 import { FlipCard3D } from '../components/FlipCard3D';
 import { RadarMap } from '../components/RadarMap';
@@ -64,9 +64,15 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
       const res = await apiMobile(`/api/mobile/radar?lat=${coords.lat}&lng=${coords.lng}&limite=20`);
       setDados(res);
 
-      // Alerta automático "Obras Próximas" respeitando preferências do usuário
-      const prefs = res?.notif_prefs || { obras_proximas: true, autores_completos: false };
-      if (prefs.obras_proximas && Array.isArray(res?.pontos)) {
+      // Alerta automático Visual + Sonoro "Obras Próximas" respeitando preferências do usuário
+      const prefs = {
+        notificacoes_ativas: true,
+        sons_ativos: true,
+        obras_proximas: true,
+        autores_completos: false,
+        ...(res?.notif_prefs || {}),
+      };
+      if (prefs.notificacoes_ativas && prefs.obras_proximas && Array.isArray(res?.pontos)) {
         const candidato = res.pontos.find((p: any) => {
           if (!p.dentro_do_raio) return false;
           if (p.em_cooldown && !modoTeste) return false;
@@ -79,7 +85,12 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
             notificadosRef.current.add(candidato.id);
             triggerLocalNotification(
               `Obra próxima no Artdoor!`,
-              `${candidato.artista?.nome_artistico || 'Nova obra'} está a ${candidato.distancia_metros}m (${candidato.descricao}).`
+              `${candidato.artista?.nome_artistico || 'Nova obra'} está a ${candidato.distancia_metros}m (${candidato.descricao}).`,
+              {
+                notificacoesAtivas: prefs.notificacoes_ativas,
+                sonsAtivos: prefs.sons_ativos,
+                tipoSom: 'obra_proxima',
+              }
             );
           }
         } else {
@@ -100,6 +111,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
   }, [carregarRadar]);
 
   async function usarGpsReal() {
+    unlockAudio();
     pararGps();
     setFeedback('');
 
@@ -171,6 +183,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
   }
 
   async function coletar(ponto: any) {
+    unlockAudio();
     setFeedback('');
     setColetandoId(ponto.id);
     try {
@@ -186,6 +199,10 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
       if (res.ja_completo) {
         setFeedback(res.mensagem);
       } else {
+        const prefs = dados?.notif_prefs || { notificacoes_ativas: true, sons_ativos: true };
+        if (prefs.notificacoes_ativas !== false && prefs.sons_ativos !== false) {
+          playAlertSound('coleta');
+        }
         setCartaRecemColetada(res);
         onColetaFeita();
       }

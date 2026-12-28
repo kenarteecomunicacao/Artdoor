@@ -6,6 +6,7 @@ import {
   getNotificationPermission,
   requestNotificationPermission,
   triggerLocalNotification,
+  unlockAudio,
   type PermStatus,
 } from '../notifications';
 import { CORES } from '../theme';
@@ -16,6 +17,8 @@ interface PerfilScreenProps {
 }
 
 const DEFAULT_PREFS = {
+  notificacoes_ativas: true,
+  sons_ativos: true,
   obras_proximas: true,
   autores_completos: false,
   rodadas_premios: true,
@@ -81,8 +84,22 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
   }
 
   function testarAlerta() {
-    triggerLocalNotification('Artdoor • Obra próxima!', 'Uma obra de arte está a 19m de você no Farol da Barra.');
-    setAvisoTeste('Alerta de teste disparado! (Na aba Radar, o banner automático aparece ao entrar no raio.)');
+    unlockAudio();
+    const p = { ...DEFAULT_PREFS, ...(perfil?.notif_prefs || {}) };
+    if (!p.notificacoes_ativas) {
+      setAvisoTeste('As notificações estão desativadas acima. Habilite "Notificações" para receber alertas.');
+      return;
+    }
+    triggerLocalNotification(
+      'Artdoor • Obra próxima!',
+      'Uma obra de arte está a 19m de você no Farol da Barra.',
+      { notificacoesAtivas: p.notificacoes_ativas, sonsAtivos: p.sons_ativos, tipoSom: 'obra_proxima' }
+    );
+    setAvisoTeste(
+      p.sons_ativos
+        ? 'Alerta visual + sonoro disparado! (Na rua, o som + banner avisam ao entrar no raio de 50m.)'
+        : 'Alerta visual silencioso disparado! (Sons estão desabilitados acima.)'
+    );
   }
 
   const prefs = { ...DEFAULT_PREFS, ...(perfil?.notif_prefs || {}) };
@@ -110,12 +127,12 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
         </View>
       </View>
 
-      {/* Preferências de Notificações (salvas no Supabase) */}
+      {/* Preferências de Notificações & Sons (salvas no Supabase) */}
       <View style={styles.card}>
         <View style={styles.cardHeaderRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
             <Ionicons name="notifications-outline" size={18} color={CORES.coral} />
-            <Text style={styles.cardTitle}>Notificações</Text>
+            <Text style={styles.cardTitle}>Notificações & Sons</Text>
           </View>
           <View
             style={[
@@ -129,7 +146,7 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
                 permStatus === 'granted' ? { color: '#166534' } : { color: '#92400E' },
               ]}
             >
-              {permStatus === 'granted' ? 'Ativadas ✓' : permStatus === 'denied' ? 'Bloqueadas' : 'In-app'}
+              {permStatus === 'granted' ? 'Ativadas ✓' : permStatus === 'denied' ? 'Bloqueadas' : 'Visual + Som'}
             </Text>
           </View>
         </View>
@@ -137,12 +154,41 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
         <View style={styles.prefList}>
           <View style={styles.prefItem}>
             <View style={{ flex: 1 }}>
+              <Text style={styles.prefTitle}>Habilitar Notificações</Text>
+              <Text style={styles.prefSub}>Chave geral para alertas visuais e notificações do Artdoor.</Text>
+            </View>
+            <Switch
+              value={prefs.notificacoes_ativas}
+              disabled={salvando}
+              onValueChange={(v) => alternarNotif('notificacoes_ativas', v)}
+              trackColor={{ false: '#CBD5E1', true: CORES.coral }}
+            />
+          </View>
+
+          <View style={styles.prefItem}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.prefTitle}>Habilitar Sons de Alerta</Text>
+              <Text style={styles.prefSub}>Tocar aviso sonoro (e vibração) ao detectar obra próxima e ao coletar.</Text>
+            </View>
+            <Switch
+              value={prefs.sons_ativos}
+              disabled={salvando || !prefs.notificacoes_ativas}
+              onValueChange={(v) => {
+                unlockAudio();
+                alternarNotif('sons_ativos', v);
+              }}
+              trackColor={{ false: '#CBD5E1', true: CORES.blue }}
+            />
+          </View>
+
+          <View style={styles.prefItem}>
+            <View style={{ flex: 1 }}>
               <Text style={styles.prefTitle}>Obras próximas (Geofencing)</Text>
               <Text style={styles.prefSub}>Avise automaticamente quando eu passar no raio de um Ponto de Arte.</Text>
             </View>
             <Switch
               value={prefs.obras_proximas}
-              disabled={salvando}
+              disabled={salvando || !prefs.notificacoes_ativas}
               onValueChange={(v) => alternarNotif('obras_proximas', v)}
               trackColor={{ false: '#CBD5E1', true: CORES.coral }}
             />
@@ -155,7 +201,7 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
             </View>
             <Switch
               value={prefs.autores_completos}
-              disabled={salvando}
+              disabled={salvando || !prefs.notificacoes_ativas}
               onValueChange={(v) => alternarNotif('autores_completos', v)}
               trackColor={{ false: '#CBD5E1', true: CORES.coral }}
             />
@@ -163,12 +209,12 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
 
           <View style={styles.prefItem}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.prefTitle}>Rodadas & Prêmios</Text>
-              <Text style={styles.prefSub}>Virada semanal às segundas-feiras e avisos de premiação (prazo 24h).</Text>
+              <Text style={styles.prefTitle}>Rodadas & Drop Cultural</Text>
+              <Text style={styles.prefSub}>Virada semanal às segundas e abertura do Drop Cultural (quinta às 19h).</Text>
             </View>
             <Switch
               value={prefs.rodadas_premios}
-              disabled={salvando}
+              disabled={salvando || !prefs.notificacoes_ativas}
               onValueChange={(v) => alternarNotif('rodadas_premios', v)}
               trackColor={{ false: '#CBD5E1', true: CORES.coral }}
             />
@@ -181,7 +227,7 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
             </View>
             <Switch
               value={prefs.quizzes_pesquisas}
-              disabled={salvando}
+              disabled={salvando || !prefs.notificacoes_ativas}
               onValueChange={(v) => alternarNotif('quizzes_pesquisas', v)}
               trackColor={{ false: '#CBD5E1', true: CORES.coral }}
             />
@@ -193,7 +239,7 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
             <Text style={styles.permBtnText}>Ativar no aparelho</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.testBtn} onPress={testarAlerta}>
-            <Text style={styles.testBtnText}>Testar alerta</Text>
+            <Text style={styles.testBtnText}>Testar alerta + som</Text>
           </TouchableOpacity>
         </View>
         {avisoTeste ? <Text style={styles.avisoTeste}>{avisoTeste}</Text> : null}
