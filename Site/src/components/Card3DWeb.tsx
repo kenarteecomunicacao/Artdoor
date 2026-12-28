@@ -29,11 +29,11 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
   const [virada, setVirada] = useState(false);
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="scene-3d">
+    <div className="w-full flex flex-col items-center">
+      <div className="scene-3d w-full max-w-[272px]">
         <div
           onClick={() => setVirada((v) => !v)}
-          className={`card-3d w-[272px] h-[384px] ${virada ? 'is-flipped' : ''}`}
+          className={`card-3d w-full aspect-[272/384] ${virada ? 'is-flipped' : ''}`}
           role="button"
           tabIndex={0}
           aria-label="Girar carta Artdoor no eixo vertical"
@@ -44,7 +44,12 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
               {arquivoUrl ? (
                 <img src={arquivoUrl} alt={tituloObra} className="w-full h-full object-cover" />
               ) : (
-                <svg viewBox="0 0 272 290" className="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+                <svg
+                  viewBox="0 0 272 290"
+                  preserveAspectRatio="xMidYMid slice"
+                  className="w-full h-full block"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
                   <defs>
                     <linearGradient id="siteSky" x1="0" y1="0" x2="1" y2="1">
                       <stop offset="0%" stopColor="#1E2C3E" />
@@ -136,10 +141,10 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
       <button
         type="button"
         onClick={() => setVirada((v) => !v)}
-        className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 hover:border-[#1E2C3E] text-xs font-bold text-[#1E2C3E] shadow-xs transition cursor-pointer"
+        className="mt-4 max-w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 hover:border-[#1E2C3E] text-xs font-bold text-[#1E2C3E] shadow-xs transition cursor-pointer text-center"
       >
-        <RotateCw className="w-3.5 h-3.5 text-[#E04428]" />
-        {virada ? 'Ver frente (Obra de Arte)' : 'Girar no eixo vertical (Ver Anúncio)'}
+        <RotateCw className="w-3.5 h-3.5 text-[#E04428] shrink-0" />
+        <span>{virada ? 'Ver frente (Obra de Arte)' : 'Girar no eixo vertical (Ver Anúncio)'}</span>
       </button>
     </div>
   );

@@ -37,19 +37,19 @@ export const SharedCardPage: React.FC<SharedCardPageProps> = ({ codigo, onVoltar
   }, [codigo]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#1E2C3E] via-[#1E2C3E] to-[#F4F6F9] py-8 px-4">
+    <div className="min-h-screen bg-gradient-to-b from-[#1E2C3E] via-[#1E2C3E] to-[#F4F6F9] py-6 sm:py-8 px-3 sm:px-4 overflow-x-hidden">
       <div className="max-w-3xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between gap-2 mb-5">
           <button
             onClick={onVoltarHome}
             className="inline-flex items-center gap-2 text-xs font-bold text-white/90 hover:text-white bg-white/10 px-3.5 py-2 rounded-xl cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" /> Ir para Artdoor.com.br
           </button>
-          <img src="/logo-color.png" alt="Artdoor" className="h-9 bg-white rounded-xl p-1" />
+          <img src="/logo-color.png" alt="Artdoor" className="h-9 bg-white rounded-xl p-1 shrink-0" />
         </div>
 
-        <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-10">
+        <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 p-4 sm:p-10 overflow-hidden">
           {loading ? (
             <div className="text-center py-16 text-sm text-slate-500">Carregando obra compartilhada...</div>
           ) : erro ? (
