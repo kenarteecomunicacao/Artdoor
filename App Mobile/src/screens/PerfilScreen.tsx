@@ -20,6 +20,7 @@ const DEFAULT_PREFS = {
   notificacoes_ativas: true,
   sons_ativos: true,
   obras_proximas: true,
+  cliques_compartilhados: true,
   autores_completos: false,
   rodadas_premios: true,
   quizzes_pesquisas: true,
@@ -191,6 +192,19 @@ export const PerfilScreen: React.FC<PerfilScreenProps> = ({ onLogout, onAtualiza
               disabled={salvando || !prefs.notificacoes_ativas}
               onValueChange={(v) => alternarNotif('obras_proximas', v)}
               trackColor={{ false: '#CBD5E1', true: CORES.coral }}
+            />
+          </View>
+
+          <View style={styles.prefItem}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.prefTitle}>Cliques em obras compartilhadas</Text>
+              <Text style={styles.prefSub}>Avise toda vez que alguém clicar na minha obra compartilhada e eu ganhar pontos.</Text>
+            </View>
+            <Switch
+              value={prefs.cliques_compartilhados}
+              disabled={salvando || !prefs.notificacoes_ativas}
+              onValueChange={(v) => alternarNotif('cliques_compartilhados', v)}
+              trackColor={{ false: '#CBD5E1', true: '#10B981' }}
             />
           </View>
 

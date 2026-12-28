@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Platform, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { apiMobile, getToken, setToken } from './src/api';
+import { triggerLocalNotification } from './src/notifications';
 import { CORES } from './src/theme';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RadarScreen } from './src/screens/RadarScreen';
@@ -18,6 +19,81 @@ export default function App() {
   const [checando, setChecando] = useState(true);
   const [aba, setAba] = useState<AbaMobile>('radar');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [alertaClique, setAlertaClique] = useState<{ pontos: number; referencia: string; motivo: string } | null>(null);
+  const ultimoCliqueIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!jogador) {
+      ultimoCliqueIdRef.current = null;
+      setAlertaClique(null);
+      return;
+    }
+
+    let ativo = true;
+
+    async function checarCliques() {
+      try {
+        const qs = ultimoCliqueIdRef.current !== null ? `?desde_id=${ultimoCliqueIdRef.current}` : '';
+        const res = await apiMobile(`/api/mobile/notificacoes/cliques${qs}`);
+        if (!ativo) return;
+
+        if (ultimoCliqueIdRef.current === null) {
+          ultimoCliqueIdRef.current = Number(res.ultimo_id || 0);
+          return;
+        }
+
+        if (res.ultimo_id > ultimoCliqueIdRef.current) {
+          ultimoCliqueIdRef.current = Number(res.ultimo_id);
+        }
+
+        const prefs = {
+          notificacoes_ativas: true,
+          sons_ativos: true,
+          cliques_compartilhados: true,
+          ...(res.notif_prefs || {}),
+        };
+
+        if (Array.isArray(res.novos) && res.novos.length > 0) {
+          const totalPts = res.novos.reduce((s: number, n: any) => s + Number(n.pontos_delta || 0), 0);
+          const ultimo = res.novos[res.novos.length - 1];
+          setRefreshKey((k) => k + 1);
+
+          if (prefs.notificacoes_ativas && prefs.cliques_compartilhados) {
+            setAlertaClique({
+              pontos: totalPts,
+              referencia: ultimo.referencia || 'Obra compartilhada',
+              motivo: ultimo.motivo || 'Alguém abriu o link da sua obra!',
+            });
+            triggerLocalNotification(
+              `+${totalPts} pts no Artdoor!`,
+              `Alguém clicou na sua obra compartilhada (${ultimo.referencia})!`,
+              {
+                notificacoesAtivas: prefs.notificacoes_ativas,
+                sonsAtivos: prefs.sons_ativos,
+                tipoSom: 'clique_link',
+              }
+            );
+          }
+        }
+      } catch {
+        // ignora erro temporário de rede durante polling leve
+      }
+    }
+
+    checarCliques();
+    const timer = setInterval(checarCliques, 12000);
+    const onFocus = () => checarCliques();
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('focus', onFocus);
+    }
+    return () => {
+      ativo = false;
+      clearInterval(timer);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('focus', onFocus);
+      }
+    };
+  }, [jogador]);
 
   useEffect(() => {
     async function boot() {
@@ -89,6 +165,35 @@ export default function App() {
           </View>
         </View>
 
+        {/* Banner global de notificação quando alguém clica numa obra compartilhada e gera pontos */}
+        {alertaClique && (
+          <View style={styles.clickToast}>
+            <View style={styles.clickToastIcon}>
+              <Ionicons name="sparkles" size={18} color="#FFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.clickToastTitle}>
+                Você ganhou +{alertaClique.pontos} pts!
+              </Text>
+              <Text style={styles.clickToastSub} numberOfLines={2}>
+                Alguém abriu sua obra compartilhada • {alertaClique.motivo}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.clickToastBtn}
+              onPress={() => {
+                setAlertaClique(null);
+                setAba('extrato');
+              }}
+            >
+              <Text style={styles.clickToastBtnText}>Extrato</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setAlertaClique(null)} style={{ padding: 4 }}>
+              <Ionicons name="close" size={18} color="#065F46" />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Conteúdo da aba ativa */}
         <View style={{ flex: 1 }}>
           {aba === 'radar' && <RadarScreen onColetaFeita={dispararRefresh} />}
@@ -143,6 +248,34 @@ const styles = StyleSheet.create({
   headerSub: { color: '#CBD5E1', fontSize: 10, fontWeight: '600' },
   headerPill: { backgroundColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14 },
   headerPillText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+
+  clickToast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#DCFCE7',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#10B981',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  clickToastIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clickToastTitle: { color: '#065F46', fontSize: 13, fontWeight: '900' },
+  clickToastSub: { color: '#047857', fontSize: 11, marginTop: 1 },
+  clickToastBtn: {
+    backgroundColor: '#065F46',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  clickToastBtnText: { color: '#FFF', fontSize: 11, fontWeight: '800' },
 
   tabBar: {
     flexDirection: 'row',

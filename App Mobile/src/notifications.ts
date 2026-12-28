@@ -1,7 +1,7 @@
 import { Platform, Vibration } from 'react-native';
 
 export type PermStatus = 'granted' | 'denied' | 'default' | 'unsupported';
-export type TipoSomAlerta = 'obra_proxima' | 'coleta';
+export type TipoSomAlerta = 'obra_proxima' | 'coleta' | 'clique_link';
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -53,7 +53,12 @@ export function playAlertSound(tipo: TipoSomAlerta = 'obra_proxima') {
       ctx.resume().catch(() => {});
     }
     const now = ctx.currentTime;
-    const notas = tipo === 'coleta' ? [523.25, 659.25, 783.99] : [659.25, 880.0]; // C5-E5-G5 vs E5-A5
+    const notas =
+      tipo === 'clique_link'
+        ? [783.99, 987.77, 1174.66] // G5-B5-D6 (alegre para pontos recebidos)
+        : tipo === 'coleta'
+        ? [523.25, 659.25, 783.99] // C5-E5-G5
+        : [659.25, 880.0]; // E5-A5 (sino obra próxima)
     notas.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

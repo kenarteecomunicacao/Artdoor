@@ -143,6 +143,7 @@ const DEFAULT_NOTIF_PREFS = {
   notificacoes_ativas: true,
   sons_ativos: true,
   obras_proximas: true,
+  cliques_compartilhados: true,
   autores_completos: false,
   rodadas_premios: true,
   quizzes_pesquisas: true,
@@ -970,6 +971,62 @@ mobileRouter.post(
       }
       throw err;
     }
+  })
+);
+
+mobileRouter.get(
+  '/notificacoes/cliques',
+  exigirJogador,
+  wrap(async (req, res) => {
+    const jog = await database.get('SELECT email, notif_prefs_json FROM jogadores WHERE id = ?', [req.jogador.id]);
+    if (!jog) {
+      res.status(404).json({ erro: 'Jogador não encontrado.' });
+      return;
+    }
+    const emailNorm = String(jog.email).toLowerCase();
+    const desdeId = Number(req.query.desde_id || 0);
+    const prefs = parseNotifPrefs(jog.notif_prefs_json);
+
+    // Na 1ª chamada (sem desde_id), retorna apenas o maior ID atual para não disparar histórico antigo
+    if (!desdeId) {
+      const ult = await database.get(
+        `SELECT COALESCE(MAX(id), 0) AS max_id
+         FROM extrato_pontuacao
+         WHERE lower(usuario_email) = ?
+           AND tipo_evento IN ('CLIQUE_LINK_OBRA', 'CLIQUE_LINK_OBRA_BONUS', 'DIVULGACAO_ARTDOOR')
+           AND status = 'VALIDO'
+           AND pontos_delta > 0`,
+        [emailNorm]
+      );
+      res.json({ ultimo_id: Number(ult?.max_id || 0), novos: [], notif_prefs: prefs });
+      return;
+    }
+
+    const novos = await database.all(
+      `SELECT id, tipo_evento, referencia, pontos_delta, motivo, criado_em
+       FROM extrato_pontuacao
+       WHERE lower(usuario_email) = ?
+         AND tipo_evento IN ('CLIQUE_LINK_OBRA', 'CLIQUE_LINK_OBRA_BONUS', 'DIVULGACAO_ARTDOOR')
+         AND status = 'VALIDO'
+         AND pontos_delta > 0
+         AND id > ?
+       ORDER BY id ASC
+       LIMIT 10`,
+      [emailNorm, desdeId]
+    );
+
+    const ultimoId = novos.length > 0 ? Number(novos[novos.length - 1].id) : desdeId;
+    res.json({
+      ultimo_id: ultimoId,
+      notif_prefs: prefs,
+      novos: novos.map((n) => ({
+        id: Number(n.id),
+        pontos_delta: Number(n.pontos_delta),
+        referencia: n.referencia,
+        motivo: n.motivo,
+        criado_em: n.criado_em,
+      })),
+    });
   })
 );
 

@@ -388,6 +388,15 @@ publicoRouter.get(
                VALUES (?, ?, ?, ?, ?, ?, 'VALIDO', ?)`,
               [link.mostra_id, link.jogador_nome, link.jogador_email, codRegra, `Link artdoor.com.br/o/${codigo} (${link.obra_titulo})`, pontos, motivo]
             );
+            await tx.run(
+              `INSERT INTO logs_sistema (canal, titulo, destinatario, mensagem, status)
+               VALUES ('PUSH', ?, ?, ?, 'Enfileirado (app/web)')`,
+              [
+                `+${pontos} pts no Artdoor!`,
+                link.jogador_email,
+                `Alguém abriu sua obra compartilhada "${link.obra_titulo}" e você ganhou +${pontos} pts!`,
+              ]
+            );
           }
         });
         cliqueRegistrado = true;
