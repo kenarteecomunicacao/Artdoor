@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Platform, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { apiMobile, getToken, setToken } from './src/api';
@@ -19,7 +20,12 @@ export default function App() {
   const [checando, setChecando] = useState(true);
   const [aba, setAba] = useState<AbaMobile>('radar');
   const [refreshKey, setRefreshKey] = useState(0);
-  const [alertaClique, setAlertaClique] = useState<{ pontos: number; referencia: string; motivo: string } | null>(null);
+  const [alertaClique, setAlertaClique] = useState<{
+    pontos: number;
+    qtd: number;
+    referencia: string;
+    motivo: string;
+  } | null>(null);
   const ultimoCliqueIdRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -30,20 +36,47 @@ export default function App() {
     }
 
     let ativo = true;
+    const storageKey = `@artdoor_ultimo_clique_id_${String(jogador.email || jogador.id).toLowerCase()}`;
+
+    async function carregarUltimoVisto(): Promise<number | null> {
+      if (ultimoCliqueIdRef.current !== null) return ultimoCliqueIdRef.current;
+      try {
+        const salvo = await AsyncStorage.getItem(storageKey);
+        if (salvo !== null && Number.isFinite(Number(salvo))) {
+          ultimoCliqueIdRef.current = Number(salvo);
+          return ultimoCliqueIdRef.current;
+        }
+      } catch {
+        // ignora falha de leitura
+      }
+      return null;
+    }
+
+    async function salvarUltimoVisto(id: number) {
+      ultimoCliqueIdRef.current = id;
+      try {
+        await AsyncStorage.setItem(storageKey, String(id));
+      } catch {
+        // ignora falha de escrita
+      }
+    }
 
     async function checarCliques() {
       try {
-        const qs = ultimoCliqueIdRef.current !== null ? `?desde_id=${ultimoCliqueIdRef.current}` : '';
+        const visto = await carregarUltimoVisto();
+        const qs = visto !== null ? `?desde_id=${visto}` : '';
         const res = await apiMobile(`/api/mobile/notificacoes/cliques${qs}`);
         if (!ativo) return;
 
-        if (ultimoCliqueIdRef.current === null) {
-          ultimoCliqueIdRef.current = Number(res.ultimo_id || 0);
+        // Apenas na 1ª abertura absoluta neste celular inicializa o marcador sem disparar histórico antigo
+        if (visto === null) {
+          await salvarUltimoVisto(Number(res.ultimo_id || 0));
           return;
         }
 
-        if (res.ultimo_id > ultimoCliqueIdRef.current) {
-          ultimoCliqueIdRef.current = Number(res.ultimo_id);
+        const novoMax = Number(res.ultimo_id || visto);
+        if (novoMax > visto) {
+          await salvarUltimoVisto(novoMax);
         }
 
         const prefs = {
@@ -61,6 +94,7 @@ export default function App() {
           if (prefs.notificacoes_ativas && prefs.cliques_compartilhados) {
             setAlertaClique({
               pontos: totalPts,
+              qtd: res.novos.length,
               referencia: ultimo.referencia || 'Obra compartilhada',
               motivo: ultimo.motivo || 'Alguém abriu o link da sua obra!',
             });
@@ -81,16 +115,23 @@ export default function App() {
     }
 
     checarCliques();
-    const timer = setInterval(checarCliques, 12000);
+    const timer = setInterval(checarCliques, 10000);
     const onFocus = () => checarCliques();
+    const onVisChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        checarCliques();
+      }
+    };
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.addEventListener('focus', onFocus);
+      document.addEventListener('visibilitychange', onVisChange);
     }
     return () => {
       ativo = false;
       clearInterval(timer);
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         window.removeEventListener('focus', onFocus);
+        document.removeEventListener('visibilitychange', onVisChange);
       }
     };
   }, [jogador]);
@@ -176,7 +217,9 @@ export default function App() {
                 Você ganhou +{alertaClique.pontos} pts!
               </Text>
               <Text style={styles.clickToastSub} numberOfLines={2}>
-                Alguém abriu sua obra compartilhada • {alertaClique.motivo}
+                {alertaClique.qtd > 1
+                  ? `${alertaClique.qtd} cliques nas suas obras compartilhadas!`
+                  : `Alguém abriu sua obra compartilhada • ${alertaClique.motivo}`}
               </Text>
             </View>
             <TouchableOpacity
