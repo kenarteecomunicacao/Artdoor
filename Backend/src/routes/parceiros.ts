@@ -2,11 +2,10 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
-import path from 'node:path';
-import fs from 'node:fs';
 import { database, isPostgres, withTransaction } from '../database.js';
 import { JWT_SECRET } from '../middleware/auth.js';
 import { consultarCnpjReceita, formatarCnpj, limparCnpj, validarCnpj } from '../utils/cnpj.js';
+import { salvarMidiaPermanente } from '../utils/storage.js';
 
 export const parceirosPortalRouter = Router();
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
@@ -14,16 +13,8 @@ const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
 const TIPOS_CRIATIVO_ACEITOS = new Set(['image/png', 'image/webp', 'image/jpeg', 'image/jpg']);
 const TAMANHO_MAX_CRIATIVO_BYTES = 2 * 1024 * 1024; // 2 MB
 
-const uploadsDir = path.resolve(process.cwd(), 'uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadsDir),
-    filename: (_req, file, cb) => {
-      const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-      cb(null, `parceiro_${Date.now()}_${safe}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: TAMANHO_MAX_CRIATIVO_BYTES },
   fileFilter: (_req, file, cb) => {
     if (!TIPOS_CRIATIVO_ACEITOS.has(file.mimetype.toLowerCase())) {
@@ -256,7 +247,7 @@ parceirosPortalRouter.post(
 );
 
 parceirosPortalRouter.post('/upload', exigirParceiro, (req, res) => {
-  upload.single('arquivo')(req, res, (err: any) => {
+  upload.single('arquivo')(req, res, async (err: any) => {
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') {
         res.status(400).json({ erro: 'O arquivo excede o limite máximo de 2 MB.' });
@@ -269,7 +260,23 @@ parceirosPortalRouter.post('/upload', exigirParceiro, (req, res) => {
       res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
       return;
     }
-    res.json({ url: `/uploads/${req.file.filename}`, nome_original: req.file.originalname });
+    try {
+      const salvo = await salvarMidiaPermanente({
+        buffer: req.file.buffer,
+        originalname: req.file.originalname,
+        mimetype: req.file.mimetype,
+        pasta: 'parceiros',
+        req,
+      });
+      res.json({
+        url: salvo.url,
+        nome_original: salvo.nome_original,
+        destino: salvo.destino,
+      });
+    } catch (upErr: any) {
+      console.error('Erro ao salvar arte de parceiro no Supabase:', upErr);
+      res.status(500).json({ erro: upErr?.message || 'Erro ao gravar o arquivo no armazenamento permanente.' });
+    }
   });
 });
 

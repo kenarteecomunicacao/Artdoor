@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Linking,
   Modal,
   Platform,
@@ -13,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiMobile } from '../api';
+import { API_BASE, apiMobile } from '../api';
 import { CORES } from '../theme';
 import { FlipCard3D } from '../components/FlipCard3D';
 
@@ -184,42 +185,52 @@ export const AlbumScreen: React.FC<AlbumScreenProps> = ({ refreshKey, onPontosAt
               </TouchableOpacity>
 
               <View style={styles.obrasGrid}>
-                {art.obras.map((obra: any, idx: number) => (
-                  <TouchableOpacity
-                    key={obra.id}
-                    disabled={!obra.coletada}
-                    onPress={() => {
-                      setLinkGerado(null);
-                      setMsgClique('');
-                      setCartaAberta({ obra, artista: art });
-                    }}
-                    style={[
-                      styles.slot,
-                      obra.coletada ? styles.slotColetada : styles.slotVazio,
-                      obra.eh_bonus && styles.slotBonus,
-                    ]}
-                  >
-                    {obra.eh_bonus ? (
-                      <Ionicons
-                        name="sparkles"
-                        size={16}
-                        color={obra.coletada ? '#B45309' : '#94A3B8'}
-                      />
-                    ) : (
-                      <Ionicons
-                        name={obra.coletada ? 'checkmark-circle' : 'lock-closed-outline'}
-                        size={16}
-                        color={obra.coletada ? CORES.success : '#94A3B8'}
-                      />
-                    )}
-                    <Text
-                      style={[styles.slotTitle, !obra.coletada && { color: '#94A3B8' }]}
-                      numberOfLines={2}
+                {art.obras.map((obra: any, idx: number) => {
+                  const thumbUrl =
+                    obra.coletada && obra.arquivo_url
+                      ? String(obra.arquivo_url).startsWith('http')
+                        ? obra.arquivo_url
+                        : `${API_BASE}${obra.arquivo_url}`
+                      : null;
+                  return (
+                    <TouchableOpacity
+                      key={obra.id}
+                      disabled={!obra.coletada}
+                      onPress={() => {
+                        setLinkGerado(null);
+                        setMsgClique('');
+                        setCartaAberta({ obra, artista: art });
+                      }}
+                      style={[
+                        styles.slot,
+                        obra.coletada ? styles.slotColetada : styles.slotVazio,
+                        obra.eh_bonus && styles.slotBonus,
+                      ]}
                     >
-                      {obra.coletada ? obra.titulo : obra.eh_bonus ? 'Obra Bônus (4/4)' : `Obra #${idx + 1}`}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      {thumbUrl ? (
+                        <Image source={{ uri: thumbUrl }} style={styles.slotThumb} resizeMode="cover" />
+                      ) : obra.eh_bonus ? (
+                        <Ionicons
+                          name="sparkles"
+                          size={16}
+                          color={obra.coletada ? '#B45309' : '#94A3B8'}
+                        />
+                      ) : (
+                        <Ionicons
+                          name={obra.coletada ? 'checkmark-circle' : 'lock-closed-outline'}
+                          size={16}
+                          color={obra.coletada ? CORES.success : '#94A3B8'}
+                        />
+                      )}
+                      <Text
+                        style={[styles.slotTitle, !obra.coletada && { color: '#94A3B8' }]}
+                        numberOfLines={2}
+                      >
+                        {obra.coletada ? obra.titulo : obra.eh_bonus ? 'Obra Bônus (4/4)' : `Obra #${idx + 1}`}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             </View>
           ))
@@ -387,6 +398,7 @@ const styles = StyleSheet.create({
   bioLink: { fontSize: 11, color: CORES.blue, fontWeight: '700' },
   obrasGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slot: { width: '31%', minHeight: 68, borderRadius: 12, padding: 8, justifyContent: 'space-between' },
+  slotThumb: { width: '100%', height: 52, borderRadius: 8, marginBottom: 6, backgroundColor: '#E2E8F0' },
   slotColetada: { backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC' },
   slotVazio: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderStyle: 'dashed' },
   slotBonus: { backgroundColor: '#FFFBEB', borderColor: '#FCD34D' },

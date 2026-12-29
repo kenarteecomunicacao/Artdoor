@@ -414,6 +414,17 @@ export function initDatabase() {
       motivo_recusa TEXT DEFAULT '',
       criado_em TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS arquivos_midia (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chave TEXT NOT NULL UNIQUE,
+      pasta TEXT NOT NULL DEFAULT 'geral',
+      nome_original TEXT NOT NULL DEFAULT '',
+      mimetype TEXT NOT NULL DEFAULT 'application/octet-stream',
+      tamanho_bytes INTEGER NOT NULL DEFAULT 0,
+      conteudo_base64 TEXT NOT NULL,
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Migração segura para bancos locais já criados antes da coluna distribuicao_grupos_em

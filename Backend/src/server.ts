@@ -14,6 +14,7 @@ import { publicoRouter } from './routes/publico.js';
 import { anunciantesRouter } from './routes/anunciantes.js';
 import { parceirosPortalRouter } from './routes/parceiros.js';
 import { consultarCnpjReceita } from './utils/cnpj.js';
+import { salvarMidiaPermanente } from './utils/storage.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -38,15 +39,9 @@ const uploadMemoria = multer({
   limits: { fileSize: 25 * 1024 * 1024 },
 });
 
-const uploadDisco = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadsDir),
-    filename: (_req, file, cb) => {
-      const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-      cb(null, `${Date.now()}_${safe}`);
-    },
-  }),
-  limits: { fileSize: 50 * 1024 * 1024 },
+const uploadMidia = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
 });
 
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
@@ -113,20 +108,59 @@ app.get('/api/auth/me', exigirAuth, (req: AuthRequest, res) => {
   res.json({ usuario: req.user });
 });
 
-// ======================== UPLOAD DE MÍDIA ========================
+// ======================== UPLOAD DE MÍDIA (PERMANENTE NO SUPABASE) ========================
 
-app.post('/api/upload', exigirAuth, uploadDisco.single('arquivo'), (req, res) => {
-  if (!req.file) {
-    res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
-    return;
-  }
-  res.json({
-    url: `/uploads/${req.file.filename}`,
-    nome_original: req.file.originalname,
-    tamanho: req.file.size,
-    mimetype: req.file.mimetype,
-  });
-});
+app.post(
+  '/api/upload',
+  exigirAuth,
+  uploadMidia.single('arquivo'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
+      return;
+    }
+    const salvo = await salvarMidiaPermanente({
+      buffer: req.file.buffer,
+      originalname: req.file.originalname,
+      mimetype: req.file.mimetype,
+      pasta: 'obras',
+      req,
+    });
+    res.json({
+      url: salvo.url,
+      nome_original: salvo.nome_original,
+      tamanho: salvo.tamanho,
+      mimetype: salvo.mimetype,
+      destino: salvo.destino,
+    });
+  })
+);
+
+// Servir mídias permanentes armazenadas no Supabase DB (fallback automático quando sem Service Role Key)
+app.get(
+  '/api/midia/:chave',
+  asyncHandler(async (req, res) => {
+    const chave = String(req.params.chave || '').trim();
+    if (!chave) {
+      res.status(400).json({ erro: 'Chave de mídia inválida.' });
+      return;
+    }
+    const row = await database.get(
+      'SELECT mimetype, conteudo_base64 FROM arquivos_midia WHERE chave = ?',
+      [chave]
+    );
+    if (!row || !row.conteudo_base64) {
+      res.status(404).json({ erro: 'Arquivo de mídia não encontrado.' });
+      return;
+    }
+    const buf = Buffer.from(String(row.conteudo_base64), 'base64');
+    res.setHeader('Content-Type', row.mimetype || 'application/octet-stream');
+    res.setHeader('Content-Length', String(buf.length));
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.send(buf);
+  })
+);
 
 // ======================== CONFIGURAÇÕES GLOBAIS ========================
 
@@ -1111,6 +1145,34 @@ app.delete(
   asyncHandler(async (req, res) => {
     await database.run('DELETE FROM artistas WHERE id = ?', [Number(req.params.id)]);
     res.json({ ok: true });
+  })
+);
+
+app.patch(
+  '/api/obras/:id',
+  exigirAuth,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const atual = await database.get('SELECT * FROM obras WHERE id = ?', [id]);
+    if (!atual) {
+      res.status(404).json({ erro: 'Obra não encontrada.' });
+      return;
+    }
+    const { titulo, subtitulo, descricao, tipo_midia, arquivo_url } = req.body ?? {};
+    await database.run(
+      `UPDATE obras
+       SET titulo = ?, subtitulo = ?, descricao = ?, tipo_midia = ?, arquivo_url = ?
+       WHERE id = ?`,
+      [
+        titulo !== undefined ? String(titulo).trim() : atual.titulo,
+        subtitulo !== undefined ? String(subtitulo).trim() : atual.subtitulo,
+        descricao !== undefined ? String(descricao).trim() : atual.descricao,
+        tipo_midia !== undefined ? String(tipo_midia).trim() : atual.tipo_midia,
+        arquivo_url !== undefined ? String(arquivo_url).trim() : atual.arquivo_url,
+        id,
+      ]
+    );
+    res.json(await database.get('SELECT * FROM obras WHERE id = ?', [id]));
   })
 );
 

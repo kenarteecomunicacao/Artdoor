@@ -71,6 +71,20 @@ export async function initAppDatabase(): Promise<void> {
         ['Camila Souza', 'jogador@artdoor.com.br', hash, cidadeId, '25-34', 'Barra']
       );
     }
+    // Tabela de armazenamento permanente de mídias no Supabase (evita perda em disco efêmero do Render)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS arquivos_midia (
+        id BIGSERIAL PRIMARY KEY,
+        chave TEXT NOT NULL UNIQUE,
+        pasta TEXT NOT NULL DEFAULT 'geral',
+        nome_original TEXT NOT NULL DEFAULT '',
+        mimetype TEXT NOT NULL DEFAULT 'application/octet-stream',
+        tamanho_bytes INTEGER NOT NULL DEFAULT 0,
+        conteudo_base64 TEXT NOT NULL,
+        criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query(`ALTER TABLE arquivos_midia ENABLE ROW LEVEL SECURITY`);
     // Colunas Caminho A (Clube de Pontos + Drop Cultural + Estoque) em premios
     await pool.query(`ALTER TABLE premios ADD COLUMN IF NOT EXISTS custo_pontos INTEGER NOT NULL DEFAULT 300`);
     await pool.query(`ALTER TABLE premios ADD COLUMN IF NOT EXISTS estoque_total INTEGER NOT NULL DEFAULT 5`);

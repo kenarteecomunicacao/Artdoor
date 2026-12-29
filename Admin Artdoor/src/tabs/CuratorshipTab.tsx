@@ -46,6 +46,8 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
 
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
+  const [enviandoObraId, setEnviandoObraId] = useState<number | null>(null);
+  const [enviandoFormIdx, setEnviandoFormIdx] = useState<number | null>(null);
   const [deleteInfo, setDeleteInfo] = useState<{ tipo: string; id: number; nome: string } | null>(null);
 
   // Form Nova Mostra
@@ -208,8 +210,36 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
   }
 
   async function uploadObraArquivo(idx: number, file: File) {
-    const res = await uploadArquivo(file);
-    setObrasForm((prev) => prev.map((o, i) => (i === idx ? { ...o, arquivo_url: res.url } : o)));
+    setErro('');
+    setEnviandoFormIdx(idx);
+    try {
+      const res = await uploadArquivo(file);
+      setObrasForm((prev) => prev.map((o, i) => (i === idx ? { ...o, arquivo_url: res.url } : o)));
+    } catch (err: any) {
+      setErro(err?.message || 'Erro ao enviar arquivo da obra.');
+    } finally {
+      setEnviandoFormIdx(null);
+    }
+  }
+
+  async function atualizarMidiaObraExistente(obraId: number, titulo: string, file: File) {
+    setErro('');
+    setMsg('');
+    setEnviandoObraId(obraId);
+    try {
+      const res = await uploadArquivo(file);
+      await api(`/api/obras/${obraId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ arquivo_url: res.url }),
+      });
+      setMsg(`Mídia da obra "${titulo}" atualizada permanentemente no Supabase!`);
+      await carregar();
+      onChanged?.();
+    } catch (err: any) {
+      setErro(err?.message || 'Erro ao atualizar mídia da obra.');
+    } finally {
+      setEnviandoObraId(null);
+    }
   }
 
   return (
@@ -502,17 +532,58 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
-                  <ul className="mt-2.5 pt-2 border-t border-slate-200/70 space-y-1 text-xs">
+                  <ul className="mt-2.5 pt-2 border-t border-slate-200/70 space-y-1.5 text-xs">
                     {a.obras.map((o, idx) => (
                       <li key={o.id || idx} className="flex items-center justify-between gap-2 text-slate-600">
-                        <span className="truncate">
-                          {idx + 1}. {o.titulo}
-                        </span>
-                        {Boolean(o.eh_bonus) && (
-                          <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                            <Sparkles className="w-2.5 h-2.5" /> BÔNUS
+                        <div className="flex items-center gap-2 min-w-0">
+                          {o.arquivo_url ? (
+                            <img
+                              src={o.arquivo_url}
+                              alt={o.titulo}
+                              className="w-7 h-7 rounded object-cover border border-slate-200 shrink-0 bg-slate-100"
+                            />
+                          ) : (
+                            <div className="w-7 h-7 rounded border border-dashed border-slate-300 bg-white shrink-0 flex items-center justify-center text-[9px] text-slate-400">
+                              —
+                            </div>
+                          )}
+                          <span className="truncate">
+                            {idx + 1}. {o.titulo}
                           </span>
-                        )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {Boolean(o.eh_bonus) && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                              <Sparkles className="w-2.5 h-2.5" /> BÔNUS
+                            </span>
+                          )}
+                          {o.id && (
+                            <label
+                              title={o.arquivo_url ? 'Trocar imagem/mídia da obra' : 'Enviar imagem/mídia real para esta obra'}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer border transition ${
+                                o.arquivo_url
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                  : 'bg-sky-50 border-sky-200 text-[#0088CC] hover:bg-sky-100'
+                              }`}
+                            >
+                              <Upload className="w-2.5 h-2.5" />
+                              <span>
+                                {enviandoObraId === o.id ? 'Enviando...' : o.arquivo_url ? 'Trocar' : 'Enviar mídia'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*,audio/*,video/*"
+                                className="hidden"
+                                disabled={enviandoObraId === o.id}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (f && o.id) atualizarMidiaObraExistente(o.id, o.titulo, f);
+                                }}
+                              />
+                            </label>
+                          )}
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -663,12 +734,17 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
                     <div className="sm:col-span-2">
                       <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0088CC] cursor-pointer">
                         <Upload className="w-3 h-3" />
-                        <span>{obra.arquivo_url ? 'Enviado ✓' : 'Arquivo'}</span>
+                        <span>
+                          {enviandoFormIdx === idx ? 'Enviando...' : obra.arquivo_url ? 'Enviado ✓' : 'Arquivo'}
+                        </span>
                         <input
                           type="file"
+                          accept="image/*,audio/*,video/*"
                           className="hidden"
+                          disabled={enviandoFormIdx === idx}
                           onChange={(e) => {
                             const f = e.target.files?.[0];
+                            e.target.value = '';
                             if (f) uploadObraArquivo(idx, f);
                           }}
                         />
