@@ -121,12 +121,9 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
 
           {/* VERSO: ANÚNCIO */}
           <div className="card-face card-back bg-[#FFFDF5] text-[#1E2C3E] shadow-2xl border-2 border-amber-200 p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-[0.14em] shrink-0">
-                {anuncioTipo === 'filantropico' ? 'APOIO CULTURAL' : 'ANÚNCIO'}
-              </span>
+            <div className="flex items-center justify-center min-h-[18px] text-[11px]">
               {pontoBairro && (
-                <span className="inline-flex items-center gap-1 text-slate-600 font-semibold truncate">
+                <span className="inline-flex items-center gap-1 text-slate-600 font-semibold truncate max-w-full">
                   <MapPin className="w-3 h-3 text-[#E04428] shrink-0" />
                   <span className="truncate">{pontoBairro}</span>
                 </span>
@@ -154,7 +151,11 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
               )}
             </div>
 
-            <div className="h-2" />
+            <div className="flex items-center justify-end">
+              <span className="text-[9px] text-slate-400 font-normal uppercase tracking-[0.14em]">
+                {anuncioTipo === 'filantropico' ? 'APOIO CULTURAL' : 'ANÚNCIO'}
+              </span>
+            </div>
           </div>
         </div>
       </div>

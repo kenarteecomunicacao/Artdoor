@@ -181,9 +181,6 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
           ]}
         >
           <View style={styles.backHeader}>
-            <Text style={styles.adBadgeText}>
-              {anuncioTipo === 'filantropico' ? 'APOIO CULTURAL' : 'ANÚNCIO'}
-            </Text>
             {pontoBairro ? (
               <View style={styles.backBairroRow}>
                 <Ionicons name="location-outline" size={12} color={CORES.coral} />
@@ -213,7 +210,11 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
             ) : null}
           </View>
 
-          <View style={{ height: 8 }} />
+          <View style={styles.backBottomRight}>
+            <Text style={styles.adBadgeText}>
+              {anuncioTipo === 'filantropico' ? 'APOIO CULTURAL' : 'ANÚNCIO'}
+            </Text>
+          </View>
         </Animated.View>
       </Pressable>
 
@@ -362,9 +363,10 @@ const styles = StyleSheet.create({
     padding: 18,
     justifyContent: 'space-between',
   },
-  backHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  adBadgeText: { color: '#94A3B8', fontSize: 9, fontWeight: '600', letterSpacing: 1.2 },
-  backBairroRow: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, maxWidth: '58%' },
+  backHeader: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', minHeight: 18 },
+  backBottomRight: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center' },
+  adBadgeText: { color: '#94A3B8', fontSize: 9, fontWeight: '400', letterSpacing: 1.2 },
+  backBairroRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, maxWidth: '90%' },
   backPointLabel: { fontSize: 11, color: CORES.muted, fontWeight: '700' },
   backBody: { alignItems: 'center', paddingHorizontal: 10 },
   backLogo: { width: 148, height: 153, marginBottom: 18 },
