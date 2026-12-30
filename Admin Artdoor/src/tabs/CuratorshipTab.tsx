@@ -10,6 +10,8 @@ import {
   Upload,
   CheckCircle2,
   AlertCircle,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { api, uploadArquivo } from '../api';
 import type { Artista, Cidade, Curador, Linguagem, Mostra, Obra } from '../types';
@@ -48,7 +50,25 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
   const [erro, setErro] = useState('');
   const [enviandoObraId, setEnviandoObraId] = useState<number | null>(null);
   const [enviandoFormIdx, setEnviandoFormIdx] = useState<number | null>(null);
+  const [artistasExpandidos, setArtistasExpandidos] = useState<Record<number, boolean>>({});
   const [deleteInfo, setDeleteInfo] = useState<{ tipo: string; id: number; nome: string } | null>(null);
+
+  const todosArtistasExpandidos =
+    artistas.length > 0 && artistas.every((a) => Boolean(artistasExpandidos[a.id]));
+
+  function toggleArtista(id: number) {
+    setArtistasExpandidos((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  function toggleTodosArtistas() {
+    if (todosArtistasExpandidos) {
+      setArtistasExpandidos({});
+    } else {
+      const next: Record<number, boolean> = {};
+      for (const a of artistas) next[a.id] = true;
+      setArtistasExpandidos(next);
+    }
+  }
 
   // Form Nova Mostra
   const [formMostra, setFormMostra] = useState({
@@ -492,103 +512,149 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
       {sub === 'artistas' && (
         <div className="grid lg:grid-cols-5 gap-5">
           <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-bold text-sm text-[#1E2C3E] flex items-center gap-2">
                 <Palette className="w-4 h-4 text-[#E04428]" />
                 Artistas no B.O.A. ({artistas.length})
               </h3>
-              <select
-                value={filtroLang}
-                onChange={(e) => setFiltroLang(e.target.value)}
-                className="text-xs border border-slate-300 rounded-lg px-2 py-1"
-              >
-                <option value="TODAS">Todas linguagens</option>
-                {linguagens.map((l) => (
-                  <option key={l.id} value={l.id}>{l.sigla}</option>
-                ))}
-              </select>
+              <div className="flex items-center gap-1.5">
+                {artistas.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleTodosArtistas}
+                    className="text-[11px] font-semibold text-slate-600 hover:text-[#1E2C3E] border border-slate-200 hover:border-slate-300 bg-slate-50 rounded-lg px-2 py-1 cursor-pointer transition"
+                  >
+                    {todosArtistasExpandidos ? 'Recolher todos' : 'Expandir todos'}
+                  </button>
+                )}
+                <select
+                  value={filtroLang}
+                  onChange={(e) => setFiltroLang(e.target.value)}
+                  className="text-xs border border-slate-300 rounded-lg px-2 py-1"
+                >
+                  <option value="TODAS">Todas linguagens</option>
+                  {linguagens.map((l) => (
+                    <option key={l.id} value={l.id}>{l.sigla}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
-              {artistas.map((a) => (
-                <div key={a.id} className="rounded-xl border border-slate-200 p-3.5 bg-slate-50/50">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-sm text-[#1E2C3E]">{a.nome_artistico}</div>
-                      <div className="text-xs text-slate-500">{a.nome_completo}</div>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0088CC] text-[11px] font-semibold">
-                          {a.linguagem_sigla}
+            <div className="space-y-2 max-h-[620px] overflow-y-auto pr-1">
+              {artistas.map((a) => {
+                const aberto = Boolean(artistasExpandidos[a.id]);
+                const totalObras = a.obras.length;
+                const comMidia = a.obras.filter((o) => Boolean(o.arquivo_url)).length;
+                return (
+                  <div key={a.id} className="rounded-xl border border-slate-200 bg-slate-50/50 transition">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleArtista(a.id)}
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer group"
+                        title={aberto ? 'Recolher obras do artista' : 'Expandir obras do artista'}
+                      >
+                        <span className="p-0.5 rounded-md text-slate-500 group-hover:bg-slate-200/70 group-hover:text-[#1E2C3E] transition shrink-0">
+                          {aberto ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-slate-200/70 text-slate-700 text-[11px]">
-                          {a.dominio_publico ? 'Domínio Público' : 'Contemporâneo'}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => setDeleteInfo({ tipo: 'artistas', id: a.id, nome: a.nome_artistico })}
-                      className="p-1 text-slate-400 hover:text-[#E04428] cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <ul className="mt-2.5 pt-2 border-t border-slate-200/70 space-y-1.5 text-xs">
-                    {a.obras.map((o, idx) => (
-                      <li key={o.id || idx} className="flex items-center justify-between gap-2 text-slate-600">
-                        <div className="flex items-center gap-2 min-w-0">
-                          {o.arquivo_url ? (
-                            <img
-                              src={o.arquivo_url}
-                              alt={o.titulo}
-                              className="w-7 h-7 rounded object-cover border border-slate-200 shrink-0 bg-slate-100"
-                            />
-                          ) : (
-                            <div className="w-7 h-7 rounded border border-dashed border-slate-300 bg-white shrink-0 flex items-center justify-center text-[9px] text-slate-400">
-                              —
-                            </div>
-                          )}
-                          <span className="truncate">
-                            {idx + 1}. {o.titulo}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {Boolean(o.eh_bonus) && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                              <Sparkles className="w-2.5 h-2.5" /> BÔNUS
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-sm text-[#1E2C3E] truncate">{a.nome_artistico}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#0088CC] text-[10px] font-semibold">
+                              {a.linguagem_sigla}
                             </span>
-                          )}
-                          {o.id && (
-                            <label
-                              title={o.arquivo_url ? 'Trocar imagem/mídia da obra' : 'Enviar imagem/mídia real para esta obra'}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer border transition ${
-                                o.arquivo_url
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                                  : 'bg-sky-50 border-sky-200 text-[#0088CC] hover:bg-sky-100'
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                comMidia === totalObras && totalObras > 0
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-amber-50 text-amber-800'
                               }`}
                             >
-                              <Upload className="w-2.5 h-2.5" />
-                              <span>
-                                {enviandoObraId === o.id ? 'Enviando...' : o.arquivo_url ? 'Trocar' : 'Enviar mídia'}
+                              {comMidia}/{totalObras} mídias
+                            </span>
+                          </div>
+                          {aberto && (
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              {a.nome_completo && a.nome_completo !== a.nome_artistico && (
+                                <span className="text-xs text-slate-500">{a.nome_completo} •</span>
+                              )}
+                              <span className="px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 text-[10px]">
+                                {a.dominio_publico ? 'Domínio Público' : 'Contemporâneo'}
                               </span>
-                              <input
-                                type="file"
-                                accept="image/*,audio/*,video/*"
-                                className="hidden"
-                                disabled={enviandoObraId === o.id}
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0];
-                                  e.target.value = '';
-                                  if (f && o.id) atualizarMidiaObraExistente(o.id, o.titulo, f);
-                                }}
-                              />
-                            </label>
+                            </div>
                           )}
                         </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteInfo({ tipo: 'artistas', id: a.id, nome: a.nome_artistico })}
+                        className="p-1 text-slate-400 hover:text-[#E04428] cursor-pointer shrink-0"
+                        title="Excluir artista"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {aberto && (
+                      <ul className="px-3.5 pb-3 pt-2 border-t border-slate-200/70 space-y-1.5 text-xs">
+                        {a.obras.map((o, idx) => (
+                          <li key={o.id || idx} className="flex items-center justify-between gap-2 text-slate-600">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {o.arquivo_url ? (
+                                <img
+                                  src={o.arquivo_url}
+                                  alt={o.titulo}
+                                  className="w-7 h-7 rounded object-cover border border-slate-200 shrink-0 bg-slate-100"
+                                />
+                              ) : (
+                                <div className="w-7 h-7 rounded border border-dashed border-slate-300 bg-white shrink-0 flex items-center justify-center text-[9px] text-slate-400">
+                                  —
+                                </div>
+                              )}
+                              <span className="truncate">
+                                {idx + 1}. {o.titulo}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {Boolean(o.eh_bonus) && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                  <Sparkles className="w-2.5 h-2.5" /> BÔNUS
+                                </span>
+                              )}
+                              {o.id && (
+                                <label
+                                  title={o.arquivo_url ? 'Trocar imagem/mídia da obra' : 'Enviar imagem/mídia real para esta obra'}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold cursor-pointer border transition ${
+                                    o.arquivo_url
+                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                      : 'bg-sky-50 border-sky-200 text-[#0088CC] hover:bg-sky-100'
+                                  }`}
+                                >
+                                  <Upload className="w-2.5 h-2.5" />
+                                  <span>
+                                    {enviandoObraId === o.id ? 'Enviando...' : o.arquivo_url ? 'Trocar' : 'Enviar mídia'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*,audio/*,video/*"
+                                    className="hidden"
+                                    disabled={enviandoObraId === o.id}
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      e.target.value = '';
+                                      if (f && o.id) atualizarMidiaObraExistente(o.id, o.titulo, f);
+                                    }}
+                                  />
+                                </label>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
