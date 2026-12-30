@@ -10,6 +10,7 @@ interface Card3DWebProps {
   anuncioTitulo: string;
   anuncioTipo?: string;
   anuncioCta?: string;
+  pontoBairro?: string;
   pontoDescricao?: string;
   onClickArtista?: () => void;
 }
@@ -22,8 +23,8 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
   arquivoUrl,
   anuncioTitulo,
   anuncioTipo,
-  anuncioCta = 'https://www.artdoor.com.br',
-  pontoDescricao = 'Salvador • Ponto de Arte',
+  anuncioCta = 'https://artdoor-app.onrender.com',
+  pontoBairro = '',
   onClickArtista,
 }) => {
   const [virada, setVirada] = useState(false);
@@ -120,11 +121,16 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
 
           {/* VERSO: ANÚNCIO */}
           <div className="card-face card-back bg-[#FFFDF5] text-[#1E2C3E] shadow-2xl border-2 border-amber-200 p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold tracking-wide">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold tracking-wide shrink-0">
                 {anuncioTipo === 'filantropico' ? 'APOIO CULTURAL' : 'ANÚNCIO'}
               </span>
-              <span className="text-slate-500 font-semibold">Ponto Fixo</span>
+              {pontoBairro && (
+                <span className="inline-flex items-center gap-1 text-slate-600 font-semibold truncate">
+                  <MapPin className="w-3 h-3 text-[#E04428] shrink-0" />
+                  <span className="truncate">{pontoBairro}</span>
+                </span>
+              )}
             </div>
 
             <div className="my-auto text-center space-y-3 py-3">
@@ -145,10 +151,7 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
               )}
             </div>
 
-            <div className="pt-3 border-t border-amber-200/80 flex items-center gap-1.5 text-xs text-slate-600">
-              <MapPin className="w-3.5 h-3.5 text-[#E04428] shrink-0" />
-              <span className="truncate">{pontoDescricao}</span>
-            </div>
+            <div className="h-2" />
           </div>
         </div>
       </div>

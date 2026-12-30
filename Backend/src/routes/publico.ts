@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { database, isPostgres, withTransaction } from '../database.js';
+import { obterOuPreencherBairroPonto } from '../utils/bairro.js';
 
 export const publicoRouter = Router();
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
@@ -318,7 +319,8 @@ publicoRouter.get(
               o.tipo_midia, o.eh_bonus, o.arquivo_url,
               a.id AS artista_id, a.nome_artistico, a.minibio AS artista_minibio,
               lg.sigla AS linguagem_sigla, lg.nome AS linguagem_nome,
-              p.descricao AS ponto_descricao, p.categoria AS ponto_categoria,
+              p.id AS ponto_id_ref, p.descricao AS ponto_descricao, p.categoria AS ponto_categoria,
+              p.bairro AS ponto_bairro, p.latitude AS ponto_latitude, p.longitude AS ponto_longitude,
               c.anuncio_tipo, c.anuncio_cta
        FROM links_rastreaveis l
        JOIN jogadores j ON j.id = l.jogador_id
@@ -403,6 +405,13 @@ publicoRouter.get(
       }
     }
 
+    const bairroPonto = await obterOuPreencherBairroPonto({
+      id: link.ponto_id_ref,
+      bairro: link.ponto_bairro,
+      latitude: link.ponto_latitude,
+      longitude: link.ponto_longitude,
+    });
+
     res.json({
       codigo: link.codigo,
       coletado_por: mascararNome(link.jogador_nome),
@@ -424,7 +433,8 @@ publicoRouter.get(
         linguagem_nome: link.linguagem_nome || '',
       },
       ponto: {
-        descricao: link.ponto_descricao || 'Salvador',
+        bairro: bairroPonto,
+        descricao: link.ponto_descricao || '',
         categoria: link.ponto_categoria || '',
       },
       anuncio: {

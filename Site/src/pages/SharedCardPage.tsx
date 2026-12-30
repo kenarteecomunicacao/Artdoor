@@ -73,7 +73,7 @@ export const SharedCardPage: React.FC<SharedCardPageProps> = ({ codigo, onVoltar
                 anuncioTitulo={dados.anuncio.titulo}
                 anuncioTipo={dados.anuncio.tipo}
                 anuncioCta={dados.anuncio.cta_url}
-                pontoDescricao={dados.ponto.descricao}
+                pontoBairro={dados.ponto?.bairro || ''}
               />
 
               <div className="space-y-4">
@@ -89,12 +89,14 @@ export const SharedCardPage: React.FC<SharedCardPageProps> = ({ codigo, onVoltar
                   </p>
                 </div>
 
-                <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#E04428]" />
-                  <span>
-                    Ponto de Arte: <strong>{dados.ponto.descricao}</strong> ({dados.ponto.categoria})
-                  </span>
-                </div>
+                {dados.ponto?.bairro && (
+                  <div className="text-xs text-slate-500 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#E04428]" />
+                    <span>
+                      Coletada no bairro <strong>{dados.ponto.bairro}</strong>
+                    </span>
+                  </div>
+                )}
 
                 <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4">
                   <div className="text-xs font-extrabold uppercase text-slate-500 mb-1">Sobre o Artista</div>

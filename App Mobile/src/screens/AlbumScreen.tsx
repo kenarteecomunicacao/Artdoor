@@ -259,6 +259,7 @@ export const AlbumScreen: React.FC<AlbumScreenProps> = ({ refreshKey, onPontosAt
                     ehBonus={cartaAberta.obra.eh_bonus}
                     tipoMidia={cartaAberta.obra.tipo_midia}
                     arquivoUrl={cartaAberta.obra.arquivo_url}
+                    pontoBairro={cartaAberta.obra.ponto_bairro}
                     pontoDescricao={cartaAberta.obra.ponto_descricao}
                     anuncioTitulo={cartaAberta.obra.anuncio?.titulo || 'ArtDoor'}
                     anuncioTipo={cartaAberta.obra.anuncio?.tipo}

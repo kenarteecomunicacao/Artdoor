@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { database, isPostgres, withTransaction } from '../database.js';
 import { JWT_SECRET } from '../middleware/auth.js';
+import { obterOuPreencherBairroPonto } from '../utils/bairro.js';
 
 export const mobileRouter = Router();
 
@@ -526,6 +527,13 @@ mobileRouter.post(
       return { coletaId: colInfo.lastInsertRowid, pontosGanhos, bonusDesbloqueada };
     });
 
+    const bairroPonto = await obterOuPreencherBairroPonto({
+      id: ponto.id,
+      bairro: ponto.bairro,
+      latitude: ponto.latitude,
+      longitude: ponto.longitude,
+    });
+
     res.status(201).json({
       ja_completo: false,
       coleta_id: resultado.coletaId,
@@ -547,7 +555,7 @@ mobileRouter.post(
         foto_url: artistaRow.foto_url || '',
       },
       anuncio: { titulo: anuncioTitulo, tipo: anuncioTipo, cta_url: anuncioCta },
-      ponto: { id: Number(ponto.id), descricao: ponto.descricao },
+      ponto: { id: Number(ponto.id), descricao: ponto.descricao, bairro: bairroPonto },
     });
   })
 );
@@ -573,7 +581,7 @@ mobileRouter.get(
     );
     const obras = await database.all('SELECT * FROM obras ORDER BY artista_id ASC, ordem ASC');
     const coletas = await database.all(
-      `SELECT c.*, p.descricao AS ponto_descricao
+      `SELECT c.*, p.descricao AS ponto_descricao, p.bairro AS ponto_bairro
        FROM coletas c LEFT JOIN pontos p ON p.id = c.ponto_id
        WHERE c.jogador_id = ? AND c.mostra_id = ?`,
       [jog.id, mostra.id]
@@ -597,6 +605,7 @@ mobileRouter.get(
             coleta_id: col ? Number(col.id) : null,
             coletado_em: col?.coletado_em || null,
             ponto_descricao: col?.ponto_descricao || '',
+            ponto_bairro: col?.ponto_bairro || '',
             anuncio: col
               ? { titulo: col.anuncio_titulo, tipo: col.anuncio_tipo, cta_url: col.anuncio_cta }
               : null,

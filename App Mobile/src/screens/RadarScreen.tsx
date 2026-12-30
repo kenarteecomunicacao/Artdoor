@@ -412,6 +412,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
                     nomeArtista={cartaRecemColetada.artista.nome_artistico}
                     tipoMidia={cartaRecemColetada.obra.tipo_midia}
                     arquivoUrl={cartaRecemColetada.obra.arquivo_url}
+                    pontoBairro={cartaRecemColetada.ponto?.bairro}
                     pontoDescricao={cartaRecemColetada.ponto.descricao}
                     anuncioTitulo={cartaRecemColetada.anuncio.titulo}
                     anuncioTipo={cartaRecemColetada.anuncio.tipo}

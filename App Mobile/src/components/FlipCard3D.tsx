@@ -23,6 +23,7 @@ interface FlipCard3DProps {
   ehBonus?: boolean;
   tipoMidia?: string;
   arquivoUrl?: string;
+  pontoBairro?: string;
   pontoDescricao?: string;
   anuncioTitulo: string;
   anuncioTipo?: string;
@@ -38,7 +39,7 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
   ehBonus = false,
   tipoMidia = 'imagem',
   arquivoUrl,
-  pontoDescricao,
+  pontoBairro,
   anuncioTitulo,
   anuncioTipo,
   anuncioCta = 'https://www.artdoor.com.br',
@@ -185,7 +186,14 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
                 {anuncioTipo === 'filantropico' ? 'APOIO CULTURAL' : 'ANÚNCIO'}
               </Text>
             </View>
-            <Text style={styles.backPointLabel}>Ponto Fixo</Text>
+            {pontoBairro ? (
+              <View style={styles.backBairroRow}>
+                <Ionicons name="location-outline" size={12} color={CORES.coral} />
+                <Text style={styles.backPointLabel} numberOfLines={1}>
+                  {pontoBairro}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.backBody}>
@@ -204,12 +212,7 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
             ) : null}
           </View>
 
-          <View style={styles.backFooter}>
-            <Ionicons name="location-outline" size={14} color={CORES.coral} />
-            <Text style={styles.backPointText} numberOfLines={1}>
-              {pontoDescricao || 'Salvador • Ponto de Arte'}
-            </Text>
-          </View>
+          <View style={{ height: 8 }} />
         </Animated.View>
       </Pressable>
 
@@ -358,10 +361,11 @@ const styles = StyleSheet.create({
     padding: 18,
     justifyContent: 'space-between',
   },
-  backHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  backHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   adBadge: { backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
   adBadgeText: { color: '#92400E', fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
-  backPointLabel: { fontSize: 11, color: CORES.muted, fontWeight: '600' },
+  backBairroRow: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, maxWidth: '58%' },
+  backPointLabel: { fontSize: 11, color: CORES.muted, fontWeight: '700' },
   backBody: { alignItems: 'center', paddingHorizontal: 8 },
   backLogo: { width: 64, height: 64, marginBottom: 14 },
   adTitle: { fontSize: 16, fontWeight: '800', color: CORES.navy, textAlign: 'center', lineHeight: 22 },
