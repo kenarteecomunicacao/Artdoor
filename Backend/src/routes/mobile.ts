@@ -300,7 +300,11 @@ mobileRouter.get(
       const anuncio =
         anunciosReserva.length > 0
           ? anunciosReserva[idx % anunciosReserva.length]
-          : { titulo: 'ArtDoor — Mídia com responsabilidade cultural', tipo: 'institucional_artdoor', cta_url: 'https://www.artdoor.com.br' };
+          : {
+              titulo: 'Baixe o app Artdoor e aproveite a cultura da sua cidade.',
+              tipo: 'institucional_artdoor',
+              cta_url: process.env.PUBLIC_APP_URL || 'https://artdoor-app.onrender.com',
+            };
 
       // Cooldown do jogador neste ponto
       const coletasNestePonto = coletasJog
@@ -457,9 +461,9 @@ mobileRouter.post(
 
     // Escolhe anúncio vigente do ponto (reserva se não houver pago/parceiro)
     const reserva = await database.get('SELECT * FROM anuncios_reserva WHERE ativo = ? ORDER BY id ASC LIMIT 1', [boolVal(true)]);
-    const anuncioTitulo = reserva?.titulo || 'ArtDoor — Mídia com responsabilidade cultural';
+    const anuncioTitulo = reserva?.titulo || 'Baixe o app Artdoor e aproveite a cultura da sua cidade.';
     const anuncioTipo = reserva?.tipo || 'institucional_artdoor';
-    const anuncioCta = reserva?.cta_url || 'https://www.artdoor.com.br';
+    const anuncioCta = reserva?.cta_url || process.env.PUBLIC_APP_URL || 'https://artdoor-app.onrender.com';
 
     const regraColeta = await database.get("SELECT pontos FROM regras_pontuacao WHERE codigo = 'COLETA_OBRA'");
     const regraBonus = await database.get("SELECT pontos FROM regras_pontuacao WHERE codigo = 'COMPLETAR_ARTISTA'");

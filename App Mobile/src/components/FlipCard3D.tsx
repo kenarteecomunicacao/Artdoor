@@ -3,7 +3,9 @@ import {
   Animated,
   Image,
   Linking,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -44,6 +46,7 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
 }) => {
   const anim = useRef(new Animated.Value(0)).current;
   const [virada, setVirada] = useState(false);
+  const [ampliada, setAmpliada] = useState(false);
 
   const paleta = PALETAS_OBRA[obraId % PALETAS_OBRA.length];
 
@@ -100,9 +103,9 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
             },
           ]}
         >
-          <View style={styles.artArea}>
+          <View style={[styles.artArea, imagemCompleta ? { backgroundColor: '#FFFFFF' } : null]}>
             {imagemCompleta ? (
-              <Image source={{ uri: imagemCompleta }} style={styles.artImage} resizeMode="cover" />
+              <Image source={{ uri: imagemCompleta }} style={styles.artImage} resizeMode="contain" />
             ) : (
               /* Arte geométrica autoral única por obraId */
               <View style={[styles.artPlaceholder, { backgroundColor: paleta.bg }]}>
@@ -115,17 +118,19 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
               </View>
             )}
 
-            <View style={styles.topBadges}>
-              <View style={styles.badgeDark}>
-                <Text style={styles.badgeText}>ARTDOOR</Text>
-              </View>
-              {ehBonus && (
-                <View style={styles.badgeBonus}>
-                  <Ionicons name="sparkles" size={12} color="#78350F" />
-                  <Text style={styles.badgeBonusText}>OBRA BÔNUS</Text>
+            {!imagemCompleta && (
+              <View style={styles.topBadges}>
+                <View style={styles.badgeDark}>
+                  <Text style={styles.badgeText}>ARTDOOR</Text>
                 </View>
-              )}
-            </View>
+                {ehBonus && (
+                  <View style={styles.badgeBonus}>
+                    <Ionicons name="sparkles" size={12} color="#78350F" />
+                    <Text style={styles.badgeBonusText}>OBRA BÔNUS</Text>
+                  </View>
+                )}
+              </View>
+            )}
 
             {(tipoMidia === 'audio' || tipoMidia === 'video' || tipoMidia === 'imagem_com_audio') && (
               <View style={styles.mediaPill}>
@@ -138,9 +143,22 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
           </View>
 
           <View style={styles.frontFooter}>
-            <Text style={styles.obraTitulo} numberOfLines={2}>
-              {tituloObra}
-            </Text>
+            <View style={styles.frontTitleRow}>
+              <Text style={styles.obraTitulo} numberOfLines={1}>
+                {tituloObra}
+              </Text>
+              <View style={styles.footerBadges}>
+                {ehBonus && (
+                  <View style={styles.badgeBonusSm}>
+                    <Ionicons name="sparkles" size={10} color="#78350F" />
+                    <Text style={styles.badgeBonusSmText}>BÔNUS</Text>
+                  </View>
+                )}
+                <View style={styles.langPill}>
+                  <Text style={styles.langPillText}>{linguagemSigla}</Text>
+                </View>
+              </View>
+            </View>
             <View style={styles.frontFooterRow}>
               <TouchableOpacity onPress={onPressArtista} activeOpacity={0.7}>
                 <Text style={styles.artistaLink}>{nomeArtista} →</Text>
@@ -195,19 +213,53 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
         </Animated.View>
       </Pressable>
 
-      <TouchableOpacity style={styles.flipButton} onPress={virarCarta}>
-        <Ionicons name="sync-outline" size={16} color={CORES.navy} />
-        <Text style={styles.flipButtonText}>
-          {virada ? 'Ver frente (Obra de Arte)' : 'Girar no eixo vertical (Ver Anúncio)'}
-        </Text>
-      </TouchableOpacity>
+      <View style={styles.actionsRow}>
+        <TouchableOpacity style={styles.flipButton} onPress={virarCarta}>
+          <Ionicons name="sync-outline" size={16} color={CORES.navy} />
+          <Text style={styles.flipButtonText}>
+            {virada ? 'Ver frente (Obra)' : 'Ver Anúncio (Verso)'}
+          </Text>
+        </TouchableOpacity>
+
+        {imagemCompleta ? (
+          <TouchableOpacity style={styles.zoomButton} onPress={() => setAmpliada(true)}>
+            <Ionicons name="expand-outline" size={15} color="#FFF" />
+            <Text style={styles.zoomButtonText}>Ampliar</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {/* Modal de leitura ampliada em tela cheia */}
+      {imagemCompleta ? (
+        <Modal visible={ampliada} animationType="fade" transparent onRequestClose={() => setAmpliada(false)}>
+          <View style={styles.zoomOverlay}>
+            <View style={styles.zoomHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.zoomTitle} numberOfLines={1}>{tituloObra}</Text>
+                <Text style={styles.zoomSub} numberOfLines={1}>{nomeArtista}</Text>
+              </View>
+              <TouchableOpacity style={styles.zoomCloseBtn} onPress={() => setAmpliada(false)}>
+                <Ionicons name="close" size={22} color="#FFF" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              style={{ flex: 1, width: '100%' }}
+              contentContainerStyle={styles.zoomScrollContent}
+              maximumZoomScale={3}
+              minimumZoomScale={1}
+            >
+              <Image source={{ uri: imagemCompleta }} style={styles.zoomImage} resizeMode="contain" />
+            </ScrollView>
+          </View>
+        </Modal>
+      ) : null}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   wrapper: { alignItems: 'center', width: '100%' },
-  cardContainer: { width: 270, height: 380, position: 'relative' },
+  cardContainer: { width: 268, height: 460, position: 'relative' },
   face: {
     position: 'absolute',
     top: 0,
@@ -274,9 +326,28 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   mediaPillText: { color: '#FFF', fontSize: 11, fontWeight: '600' },
-  frontFooter: { backgroundColor: '#0F172A', paddingHorizontal: 16, paddingVertical: 14 },
-  obraTitulo: { color: '#FFF', fontSize: 15, fontWeight: '700' },
-  frontFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
+  frontFooter: { backgroundColor: '#0F172A', paddingHorizontal: 14, paddingVertical: 12 },
+  frontTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  obraTitulo: { color: '#FFF', fontSize: 14, fontWeight: '700', flex: 1 },
+  footerBadges: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  langPill: {
+    backgroundColor: 'rgba(56,189,248,0.16)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  langPillText: { color: '#7DD3FC', fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  badgeBonusSm: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: CORES.yellow,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  badgeBonusSmText: { color: '#78350F', fontSize: 9, fontWeight: '800' },
+  frontFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 5 },
   artistaLink: { color: '#38BDF8', fontSize: 12, fontWeight: '700' },
   flipHint: { color: CORES.yellow, fontSize: 11, fontWeight: '600' },
 
@@ -315,15 +386,68 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   backPointText: { fontSize: 11, color: CORES.muted, flex: 1 },
-  flipButton: {
+  actionsRow: {
     marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  flipButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: '#E2E8F0',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 20,
   },
   flipButtonText: { fontSize: 12, fontWeight: '700', color: CORES.navy },
+  zoomButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: CORES.navy,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 20,
+  },
+  zoomButtonText: { fontSize: 12, fontWeight: '700', color: '#FFF' },
+  zoomOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.96)',
+    paddingTop: 44,
+    paddingBottom: 24,
+  },
+  zoomHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    gap: 12,
+  },
+  zoomTitle: { color: '#FFF', fontSize: 16, fontWeight: '800' },
+  zoomSub: { color: '#94A3B8', fontSize: 12, marginTop: 2 },
+  zoomCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomScrollContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  zoomImage: {
+    width: '100%',
+    aspectRatio: 2 / 3,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+  },
 });

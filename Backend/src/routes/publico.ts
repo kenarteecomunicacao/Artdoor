@@ -428,9 +428,9 @@ publicoRouter.get(
         categoria: link.ponto_categoria || '',
       },
       anuncio: {
-        titulo: link.anuncio_titulo || 'ArtDoor — Mídia com responsabilidade cultural',
+        titulo: link.anuncio_titulo || 'Baixe o app Artdoor e aproveite a cultura da sua cidade.',
         tipo: link.anuncio_tipo || 'institucional_artdoor',
-        cta_url: link.anuncio_cta || 'https://www.artdoor.com.br',
+        cta_url: link.anuncio_cta || process.env.PUBLIC_APP_URL || 'https://artdoor-app.onrender.com',
       },
     });
   })

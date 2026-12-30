@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCw, MapPin, ExternalLink, Sparkles } from 'lucide-react';
+import { RotateCw, MapPin, ExternalLink, Sparkles, Maximize2, X } from 'lucide-react';
 
 interface Card3DWebProps {
   tituloObra: string;
@@ -27,22 +27,23 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
   onClickArtista,
 }) => {
   const [virada, setVirada] = useState(false);
+  const [ampliada, setAmpliada] = useState(false);
 
   return (
     <div className="w-full flex flex-col items-center">
-      <div className="scene-3d w-full max-w-[272px]">
+      <div className="scene-3d w-full max-w-[280px]">
         <div
           onClick={() => setVirada((v) => !v)}
-          className={`card-3d w-full aspect-[272/384] ${virada ? 'is-flipped' : ''}`}
+          className={`card-3d w-full aspect-[280/482] ${virada ? 'is-flipped' : ''}`}
           role="button"
           tabIndex={0}
           aria-label="Girar carta Artdoor no eixo vertical"
         >
           {/* FRENTE: OBRA DE ARTE */}
           <div className="card-face bg-[#141824] text-white shadow-2xl border border-white/15 flex flex-col">
-            <div className="relative flex-1 overflow-hidden">
+            <div className={`relative flex-1 overflow-hidden ${arquivoUrl ? 'bg-white' : ''}`}>
               {arquivoUrl ? (
-                <img src={arquivoUrl} alt={tituloObra} className="w-full h-full object-cover" />
+                <img src={arquivoUrl} alt={tituloObra} className="w-full h-full object-contain bg-white" />
               ) : (
                 <svg
                   viewBox="0 0 272 290"
@@ -71,20 +72,34 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
                 </svg>
               )}
 
-              <div className="absolute top-3 left-3 right-3 flex items-center justify-between text-[11px]">
-                <span className="px-2.5 py-0.5 rounded-full bg-black/55 backdrop-blur-xs font-extrabold tracking-wider">
-                  ARTDOOR • {linguagemSigla}
-                </span>
-                {ehBonus && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#F7C631] text-amber-950 font-extrabold inline-flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" /> BÔNUS
+              {!arquivoUrl && (
+                <div className="absolute top-3 left-3 right-3 flex items-center justify-between text-[11px]">
+                  <span className="px-2.5 py-0.5 rounded-full bg-black/55 backdrop-blur-xs font-extrabold tracking-wider">
+                    ARTDOOR • {linguagemSigla}
                   </span>
-                )}
-              </div>
+                  {ehBonus && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#F7C631] text-amber-950 font-extrabold inline-flex items-center gap-1">
+                      <Sparkles className="w-3 h-3" /> BÔNUS
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div className="px-4 py-3.5 bg-[#0F141F] border-t border-white/10">
-              <div className="text-sm font-bold leading-snug text-white">{tituloObra}</div>
+            <div className="px-3.5 py-3 bg-[#0F141F] border-t border-white/10 shrink-0">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-bold leading-snug text-white truncate">{tituloObra}</div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {ehBonus && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#F7C631] text-amber-950 text-[10px] font-extrabold inline-flex items-center gap-0.5">
+                      <Sparkles className="w-2.5 h-2.5" /> BÔNUS
+                    </span>
+                  )}
+                  <span className="px-1.5 py-0.5 rounded bg-sky-400/15 text-sky-300 text-[10px] font-extrabold tracking-wide">
+                    {linguagemSigla}
+                  </span>
+                </div>
+              </div>
               <div className="flex items-center justify-between mt-1.5 text-xs">
                 <button
                   type="button"
@@ -94,11 +109,11 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
                       onClickArtista();
                     }
                   }}
-                  className="text-sky-400 font-semibold hover:underline cursor-pointer"
+                  className="text-sky-400 font-semibold hover:underline cursor-pointer truncate"
                 >
                   {nomeArtista}
                 </button>
-                <span className="text-[#F7C631] font-medium">Toque p/ virar ↻</span>
+                <span className="text-[#F7C631] font-medium shrink-0">Toque p/ virar ↻</span>
               </div>
             </div>
           </div>
@@ -138,14 +153,60 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setVirada((v) => !v)}
-        className="mt-4 max-w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 hover:border-[#1E2C3E] text-xs font-bold text-[#1E2C3E] shadow-xs transition cursor-pointer text-center"
-      >
-        <RotateCw className="w-3.5 h-3.5 text-[#E04428] shrink-0" />
-        <span>{virada ? 'Ver frente (Obra de Arte)' : 'Girar no eixo vertical (Ver Anúncio)'}</span>
-      </button>
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-2 max-w-full">
+        <button
+          type="button"
+          onClick={() => setVirada((v) => !v)}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 hover:border-[#1E2C3E] text-xs font-bold text-[#1E2C3E] shadow-xs transition cursor-pointer text-center"
+        >
+          <RotateCw className="w-3.5 h-3.5 text-[#E04428] shrink-0" />
+          <span>{virada ? 'Ver frente (Obra)' : 'Ver Anúncio (Verso)'}</span>
+        </button>
+
+        {arquivoUrl && (
+          <button
+            type="button"
+            onClick={() => setAmpliada(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#1E2C3E] hover:bg-[#141f2d] text-xs font-bold text-white shadow-xs transition cursor-pointer"
+          >
+            <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Ampliar obra</span>
+          </button>
+        )}
+      </div>
+
+      {/* Lightbox de leitura ampliada */}
+      {ampliada && arquivoUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex flex-col items-center justify-center p-4"
+          onClick={() => setAmpliada(false)}
+        >
+          <div className="w-full max-w-lg flex items-center justify-between text-white mb-3" onClick={(e) => e.stopPropagation()}>
+            <div className="min-w-0">
+              <div className="text-sm font-bold truncate">{tituloObra}</div>
+              <div className="text-xs text-slate-300 truncate">{nomeArtista}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAmpliada(false)}
+              className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="Fechar ampliação"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div
+            className="max-h-[82vh] max-w-full overflow-auto rounded-2xl bg-white shadow-2xl p-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={arquivoUrl}
+              alt={tituloObra}
+              className="max-h-[80vh] w-auto object-contain rounded-xl"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
