@@ -122,7 +122,7 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
           {/* VERSO: ANÚNCIO */}
           <div className="card-face card-back bg-[#FFFDF5] text-[#1E2C3E] shadow-2xl border-2 border-amber-200 p-5 flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold tracking-wide shrink-0">
+              <span className="text-[9px] text-slate-400 font-semibold uppercase tracking-[0.14em] shrink-0">
                 {anuncioTipo === 'filantropico' ? 'APOIO CULTURAL' : 'ANÚNCIO'}
               </span>
               {pontoBairro && (
