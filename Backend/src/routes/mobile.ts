@@ -281,6 +281,13 @@ mobileRouter.get(
     );
 
     const anunciosReserva = await database.all('SELECT * FROM anuncios_reserva WHERE ativo = ? ORDER BY id ASC', [boolVal(true)]);
+    const cidadeRowRadar = await database.get('SELECT nome FROM cidades WHERE id = ?', [cidadeId]);
+    const cidadeNomeRadar = String(cidadeRowRadar?.nome || 'Salvador').trim();
+    const formatarTituloAnuncio = (txt: string) =>
+      String(txt || `Baixe o App Artdoor e aproveite a Cultura de ${cidadeNomeRadar}.`).replace(
+        /\{cidade\}/gi,
+        cidadeNomeRadar
+      );
     const coletasJog = mostra
       ? await database.all('SELECT ponto_id, artista_id, obra_id, coletado_em FROM coletas WHERE jogador_id = ? AND mostra_id = ?', [
           req.jogador.id,
@@ -298,14 +305,15 @@ mobileRouter.get(
         (gid ? progMap.get(gid) : null) ||
         (artistasFallback.length > 0 ? artistasFallback[(gid ?? pid) % artistasFallback.length] : null);
 
-      const anuncio =
+      const anuncioRaw =
         anunciosReserva.length > 0
           ? anunciosReserva[idx % anunciosReserva.length]
           : {
-              titulo: 'Baixe o app Artdoor e aproveite a cultura da sua cidade.',
+              titulo: `Baixe o App Artdoor e aproveite a Cultura de ${cidadeNomeRadar}.`,
               tipo: 'institucional_artdoor',
               cta_url: process.env.PUBLIC_APP_URL || 'https://artdoor-app.onrender.com',
             };
+      const anuncio = { ...anuncioRaw, titulo: formatarTituloAnuncio(anuncioRaw.titulo) };
 
       // Cooldown do jogador neste ponto
       const coletasNestePonto = coletasJog
@@ -461,8 +469,12 @@ mobileRouter.post(
     }
 
     // Escolhe anúncio vigente do ponto (reserva se não houver pago/parceiro)
+    const cidadeRowColeta = await database.get('SELECT nome FROM cidades WHERE id = ?', [Number(ponto.cidade_id || jog.cidade_id || 1)]);
+    const nomeCidadeColeta = String(cidadeRowColeta?.nome || 'Salvador').trim();
     const reserva = await database.get('SELECT * FROM anuncios_reserva WHERE ativo = ? ORDER BY id ASC LIMIT 1', [boolVal(true)]);
-    const anuncioTitulo = reserva?.titulo || 'Baixe o app Artdoor e aproveite a cultura da sua cidade.';
+    const anuncioTitulo = String(
+      reserva?.titulo || `Baixe o App Artdoor e aproveite a Cultura de ${nomeCidadeColeta}.`
+    ).replace(/\{cidade\}/gi, nomeCidadeColeta);
     const anuncioTipo = reserva?.tipo || 'institucional_artdoor';
     const anuncioCta = reserva?.cta_url || process.env.PUBLIC_APP_URL || 'https://artdoor-app.onrender.com';
 

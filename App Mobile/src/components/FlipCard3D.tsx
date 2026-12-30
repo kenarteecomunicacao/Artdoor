@@ -197,9 +197,12 @@ export const FlipCard3D: React.FC<FlipCard3DProps> = ({
           </View>
 
           <View style={styles.backBody}>
-            <Image source={require('../../assets/logo-color.png')} style={styles.backLogo} resizeMode="contain" />
+            <Image
+              source={require('../../assets/logotipo2-slogan-color.png')}
+              style={styles.backLogo}
+              resizeMode="contain"
+            />
             <Text style={styles.adTitle}>{anuncioTitulo}</Text>
-            <Text style={styles.adSub}>Mídia com responsabilidade cultural • KEN</Text>
 
             {anuncioCta ? (
               <TouchableOpacity
@@ -366,12 +369,11 @@ const styles = StyleSheet.create({
   adBadgeText: { color: '#92400E', fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
   backBairroRow: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, maxWidth: '58%' },
   backPointLabel: { fontSize: 11, color: CORES.muted, fontWeight: '700' },
-  backBody: { alignItems: 'center', paddingHorizontal: 8 },
-  backLogo: { width: 64, height: 64, marginBottom: 14 },
-  adTitle: { fontSize: 16, fontWeight: '800', color: CORES.navy, textAlign: 'center', lineHeight: 22 },
-  adSub: { fontSize: 12, color: CORES.muted, textAlign: 'center', marginTop: 6 },
+  backBody: { alignItems: 'center', paddingHorizontal: 10 },
+  backLogo: { width: 148, height: 153, marginBottom: 18 },
+  adTitle: { fontSize: 15, fontWeight: '700', color: CORES.navy, textAlign: 'center', lineHeight: 21 },
   ctaButton: {
-    marginTop: 18,
+    marginTop: 20,
     backgroundColor: CORES.coral,
     paddingHorizontal: 18,
     paddingVertical: 10,

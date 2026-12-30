@@ -321,6 +321,7 @@ publicoRouter.get(
               lg.sigla AS linguagem_sigla, lg.nome AS linguagem_nome,
               p.id AS ponto_id_ref, p.descricao AS ponto_descricao, p.categoria AS ponto_categoria,
               p.bairro AS ponto_bairro, p.latitude AS ponto_latitude, p.longitude AS ponto_longitude,
+              ci.nome AS cidade_nome,
               c.anuncio_tipo, c.anuncio_cta
        FROM links_rastreaveis l
        JOIN jogadores j ON j.id = l.jogador_id
@@ -328,6 +329,7 @@ publicoRouter.get(
        JOIN artistas a ON a.id = o.artista_id
        LEFT JOIN linguagens lg ON lg.id = a.linguagem_id
        LEFT JOIN pontos p ON p.id = l.ponto_id
+       LEFT JOIN cidades ci ON ci.id = p.cidade_id
        LEFT JOIN coletas c ON c.id = l.coleta_id
        WHERE l.codigo = ?`,
       [codigo]
@@ -438,7 +440,9 @@ publicoRouter.get(
         categoria: link.ponto_categoria || '',
       },
       anuncio: {
-        titulo: link.anuncio_titulo || 'Baixe o app Artdoor e aproveite a cultura da sua cidade.',
+        titulo: String(
+          link.anuncio_titulo || `Baixe o App Artdoor e aproveite a Cultura de ${link.cidade_nome || 'Salvador'}.`
+        ).replace(/\{cidade\}/gi, String(link.cidade_nome || 'Salvador')),
         tipo: link.anuncio_tipo || 'institucional_artdoor',
         cta_url: link.anuncio_cta || process.env.PUBLIC_APP_URL || 'https://artdoor-app.onrender.com',
       },

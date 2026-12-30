@@ -133,10 +133,13 @@ export const Card3DWeb: React.FC<Card3DWebProps> = ({
               )}
             </div>
 
-            <div className="my-auto text-center space-y-3 py-3">
-              <img src="/logo-color.png" alt="Artdoor" className="w-16 h-16 mx-auto object-contain" />
-              <div className="text-base font-extrabold text-[#1E2C3E] leading-snug">{anuncioTitulo}</div>
-              <p className="text-xs text-slate-500">Mídia com responsabilidade cultural • KEN</p>
+            <div className="my-auto text-center space-y-4 py-2 px-1">
+              <img
+                src="/logotipo2-slogan-color.png"
+                alt="Artdoor — Mídia com responsabilidade cultural"
+                className="w-36 h-auto mx-auto object-contain"
+              />
+              <div className="text-sm font-bold text-[#1E2C3E] leading-snug">{anuncioTitulo}</div>
               {anuncioCta && (
                 <a
                   href={anuncioCta}
