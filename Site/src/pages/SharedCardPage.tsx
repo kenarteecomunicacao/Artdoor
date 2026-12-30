@@ -98,11 +98,20 @@ export const SharedCardPage: React.FC<SharedCardPageProps> = ({ codigo, onVoltar
                   </div>
                 )}
 
-                <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4">
-                  <div className="text-xs font-extrabold uppercase text-slate-500 mb-1">Sobre o Artista</div>
-                  <p className="text-sm text-slate-700 leading-relaxed">
-                    {dados.artista.minibio || 'Artista integrante da Mostra vigente do Artdoor.'}
-                  </p>
+                <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 flex items-start gap-3">
+                  {dados.artista.foto_url && (
+                    <img
+                      src={dados.artista.foto_url}
+                      alt={dados.artista.nome_artistico}
+                      className="w-14 h-14 rounded-full object-cover border-2 border-white shadow-xs shrink-0 bg-white"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold uppercase text-slate-500 mb-1">Sobre o Artista</div>
+                    <p className="text-sm text-slate-700 leading-relaxed">
+                      {dados.artista.minibio || 'Artista integrante da Mostra vigente do Artdoor.'}
+                    </p>
+                  </div>
                 </div>
 
                 <div className="pt-2">

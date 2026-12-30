@@ -349,11 +349,23 @@ export const AlbumScreen: React.FC<AlbumScreenProps> = ({ refreshKey, onPontosAt
             </View>
             {artistaAberto && (
               <View style={{ marginTop: 12 }}>
-                <View style={styles.avatarCircle}>
-                  <Text style={styles.avatarInitials}>
-                    {String(artistaAberto.nome_artistico || 'A').slice(0, 2).toUpperCase()}
-                  </Text>
-                </View>
+                {artistaAberto.foto_url ? (
+                  <Image
+                    source={{
+                      uri: String(artistaAberto.foto_url).startsWith('http')
+                        ? artistaAberto.foto_url
+                        : `${API_BASE}${artistaAberto.foto_url}`,
+                    }}
+                    style={[styles.avatarCircle, { backgroundColor: '#E2E8F0' }]}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.avatarCircle}>
+                    <Text style={styles.avatarInitials}>
+                      {String(artistaAberto.nome_artistico || 'A').slice(0, 2).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
                 <Text style={styles.bioName}>{artistaAberto.nome_artistico}</Text>
                 <Text style={styles.bioSub}>
                   {artistaAberto.nome_completo} • {artistaAberto.linguagem_nome}

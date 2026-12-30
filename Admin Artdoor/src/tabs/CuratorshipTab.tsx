@@ -12,6 +12,8 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronRight,
+  Pencil,
+  X,
 } from 'lucide-react';
 import { api, uploadArquivo } from '../api';
 import type { Artista, Cidade, Curador, Linguagem, Mostra, Obra } from '../types';
@@ -52,6 +54,20 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
   const [enviandoFormIdx, setEnviandoFormIdx] = useState<number | null>(null);
   const [artistasExpandidos, setArtistasExpandidos] = useState<Record<number, boolean>>({});
   const [deleteInfo, setDeleteInfo] = useState<{ tipo: string; id: number; nome: string } | null>(null);
+  const [editandoArtista, setEditandoArtista] = useState<{
+    id: number;
+    nome_completo: string;
+    nome_artistico: string;
+    dominio_publico: boolean;
+    cidade_origem: string;
+    linguagem_id: string;
+    minibio: string;
+    foto_url: string;
+    obras: Obra[];
+  } | null>(null);
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
+  const [enviandoFotoEdicao, setEnviandoFotoEdicao] = useState(false);
+  const [enviandoObraEdicaoIdx, setEnviandoObraEdicaoIdx] = useState<number | null>(null);
 
   const todosArtistasExpandidos =
     artistas.length > 0 && artistas.every((a) => Boolean(artistasExpandidos[a.id]));
@@ -259,6 +275,66 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
       setErro(err?.message || 'Erro ao atualizar mídia da obra.');
     } finally {
       setEnviandoObraId(null);
+    }
+  }
+
+  function abrirEdicaoArtista(a: Artista) {
+    setErro('');
+    setMsg('');
+    setEditandoArtista({
+      id: a.id,
+      nome_completo: a.nome_completo || '',
+      nome_artistico: a.nome_artistico || '',
+      dominio_publico: Boolean(a.dominio_publico),
+      cidade_origem: a.cidade_origem || '',
+      linguagem_id: String(a.linguagem_id || ''),
+      minibio: a.minibio || '',
+      foto_url: a.foto_url || '',
+      obras: (a.obras || []).map((o) => ({
+        ...o,
+        eh_bonus: Boolean(o.eh_bonus),
+        arquivo_url: o.arquivo_url || '',
+      })),
+    });
+  }
+
+  async function salvarEdicaoArtista(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editandoArtista) return;
+    setErro('');
+    setMsg('');
+
+    if (editandoArtista.obras.length > 0) {
+      const bonusCount = editandoArtista.obras.filter((o) => Boolean(o.eh_bonus)).length;
+      if (bonusCount !== 1) {
+        setErro('Selecione exatamente 1 obra como "Obra Bônus".');
+        return;
+      }
+    }
+
+    setSalvandoEdicao(true);
+    try {
+      await api(`/api/artistas/${editandoArtista.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          nome_completo: editandoArtista.nome_completo,
+          nome_artistico: editandoArtista.nome_artistico,
+          dominio_publico: editandoArtista.dominio_publico,
+          cidade_origem: editandoArtista.cidade_origem,
+          linguagem_id: Number(editandoArtista.linguagem_id),
+          minibio: editandoArtista.minibio,
+          foto_url: editandoArtista.foto_url,
+          obras: editandoArtista.obras,
+        }),
+      });
+      setMsg(`Artista "${editandoArtista.nome_artistico}" atualizado com sucesso!`);
+      setEditandoArtista(null);
+      await carregar();
+      onChanged?.();
+    } catch (err: any) {
+      setErro(err?.message || 'Erro ao salvar alterações do artista.');
+    } finally {
+      setSalvandoEdicao(false);
     }
   }
 
@@ -557,6 +633,13 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
                         <span className="p-0.5 rounded-md text-slate-500 group-hover:bg-slate-200/70 group-hover:text-[#1E2C3E] transition shrink-0">
                           {aberto ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                         </span>
+                        {a.foto_url ? (
+                          <img
+                            src={a.foto_url}
+                            alt={a.nome_artistico}
+                            className="w-7 h-7 rounded-full object-cover border border-slate-200 shrink-0 bg-white"
+                          />
+                        ) : null}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-bold text-sm text-[#1E2C3E] truncate">{a.nome_artistico}</span>
@@ -585,14 +668,24 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
                           )}
                         </div>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteInfo({ tipo: 'artistas', id: a.id, nome: a.nome_artistico })}
-                        className="p-1 text-slate-400 hover:text-[#E04428] cursor-pointer shrink-0"
-                        title="Excluir artista"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => abrirEdicaoArtista(a)}
+                          className="p-1 text-slate-400 hover:text-[#0088CC] cursor-pointer"
+                          title="Editar artista (foto, minibio e obras)"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteInfo({ tipo: 'artistas', id: a.id, nome: a.nome_artistico })}
+                          className="p-1 text-slate-400 hover:text-[#E04428] cursor-pointer"
+                          title="Excluir artista"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     {aberto && (
@@ -971,6 +1064,313 @@ export const CuratorshipTab: React.FC<CuratorshipTabProps> = ({
               >
                 SALVAR LINGUAGEM
               </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Edição de Artista */}
+      {editandoArtista && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => !salvandoEdicao && setEditandoArtista(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+              <div>
+                <h3 className="font-bold text-base text-[#1E2C3E] flex items-center gap-2">
+                  <Pencil className="w-4 h-4 text-[#0088CC]" />
+                  Editar Artista — {editandoArtista.nome_artistico}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Atualize foto de perfil, minibio, dados cadastrais ou obras sem precisar recadastrar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditandoArtista(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={salvarEdicaoArtista} className="space-y-4 mt-4">
+              {/* Foto de Perfil */}
+              <div className="flex flex-wrap items-center gap-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                {editandoArtista.foto_url ? (
+                  <img
+                    src={editandoArtista.foto_url}
+                    alt={editandoArtista.nome_artistico}
+                    className="w-16 h-16 rounded-full object-cover border-2 border-white shadow-sm bg-white shrink-0"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-full bg-[#1E2C3E] text-[#F7C631] font-extrabold text-lg flex items-center justify-center shrink-0">
+                    {(editandoArtista.nome_artistico || 'A').slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <div className="text-xs font-bold text-[#1E2C3E]">Foto de Perfil do Artista</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0088CC] hover:bg-[#0073AD] text-white text-xs font-semibold cursor-pointer transition">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {enviandoFotoEdicao
+                          ? 'Enviando foto...'
+                          : editandoArtista.foto_url
+                          ? 'Trocar foto'
+                          : 'Enviar foto'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={enviandoFotoEdicao}
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!f) return;
+                          setEnviandoFotoEdicao(true);
+                          setErro('');
+                          try {
+                            const res = await uploadArquivo(f);
+                            setEditandoArtista((prev) => (prev ? { ...prev, foto_url: res.url } : null));
+                          } catch (err: any) {
+                            setErro(err?.message || 'Erro ao enviar foto de perfil.');
+                          } finally {
+                            setEnviandoFotoEdicao(false);
+                          }
+                        }}
+                      />
+                    </label>
+                    {editandoArtista.foto_url && (
+                      <button
+                        type="button"
+                        onClick={() => setEditandoArtista((prev) => (prev ? { ...prev, foto_url: '' } : null))}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 hover:text-[#E04428] cursor-pointer"
+                      >
+                        Remover foto
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Nome Completo *</label>
+                  <input
+                    required
+                    value={editandoArtista.nome_completo}
+                    onChange={(e) =>
+                      setEditandoArtista((prev) => (prev ? { ...prev, nome_completo: e.target.value } : null))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Nome Artístico *</label>
+                  <input
+                    required
+                    value={editandoArtista.nome_artistico}
+                    onChange={(e) =>
+                      setEditandoArtista((prev) => (prev ? { ...prev, nome_artistico: e.target.value } : null))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Linguagem *</label>
+                  <select
+                    required
+                    value={editandoArtista.linguagem_id}
+                    onChange={(e) =>
+                      setEditandoArtista((prev) => (prev ? { ...prev, linguagem_id: e.target.value } : null))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  >
+                    {linguagens.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.nome} ({l.sigla})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Cidade de Origem</label>
+                  <input
+                    value={editandoArtista.cidade_origem}
+                    onChange={(e) =>
+                      setEditandoArtista((prev) => (prev ? { ...prev, cidade_origem: e.target.value } : null))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editandoArtista.dominio_publico}
+                  onChange={(e) =>
+                    setEditandoArtista((prev) => (prev ? { ...prev, dominio_publico: e.target.checked } : null))
+                  }
+                />
+                Obras em Domínio Público
+              </label>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Minibio (Página do Artista)</label>
+                <textarea
+                  rows={4}
+                  value={editandoArtista.minibio}
+                  onChange={(e) =>
+                    setEditandoArtista((prev) => (prev ? { ...prev, minibio: e.target.value } : null))
+                  }
+                  placeholder="Escreva a biografia do artista exibida no App e no link compartilhado..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              {/* Obras do artista */}
+              {editandoArtista.obras.length > 0 && (
+                <div className="border-t border-slate-200 pt-3 space-y-2">
+                  <div className="text-xs font-bold uppercase text-[#1E2C3E]">
+                    Obras do Artista ({editandoArtista.obras.length})
+                  </div>
+                  {editandoArtista.obras.map((obra, idx) => (
+                    <div
+                      key={obra.id || idx}
+                      className={`rounded-xl border p-2.5 grid sm:grid-cols-12 gap-2 items-center ${
+                        obra.eh_bonus ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 bg-slate-50/40'
+                      }`}
+                    >
+                      <div className="sm:col-span-5">
+                        <input
+                          required
+                          value={obra.titulo}
+                          onChange={(e) =>
+                            setEditandoArtista((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    obras: prev.obras.map((o, i) => (i === idx ? { ...o, titulo: e.target.value } : o)),
+                                  }
+                                : null
+                            )
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <select
+                          value={obra.tipo_midia}
+                          onChange={(e) =>
+                            setEditandoArtista((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    obras: prev.obras.map((o, i) =>
+                                      i === idx ? { ...o, tipo_midia: e.target.value as Obra['tipo_midia'] } : o
+                                    ),
+                                  }
+                                : null
+                            )
+                          }
+                          className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        >
+                          <option value="imagem">Imagem / Foto</option>
+                          <option value="imagem_com_audio">Imagem + Áudio</option>
+                          <option value="audio">Áudio / Música</option>
+                          <option value="video">Vídeo</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0088CC] cursor-pointer">
+                          <Upload className="w-3 h-3" />
+                          <span>
+                            {enviandoObraEdicaoIdx === idx
+                              ? 'Enviando...'
+                              : obra.arquivo_url
+                              ? 'Trocar ✓'
+                              : 'Arquivo'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*,audio/*,video/*"
+                            className="hidden"
+                            disabled={enviandoObraEdicaoIdx === idx}
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!f) return;
+                              setEnviandoObraEdicaoIdx(idx);
+                              try {
+                                const res = await uploadArquivo(f);
+                                setEditandoArtista((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        obras: prev.obras.map((o, i) =>
+                                          i === idx ? { ...o, arquivo_url: res.url } : o
+                                        ),
+                                      }
+                                    : null
+                                );
+                              } catch (err: any) {
+                                setErro(err?.message || 'Erro ao enviar mídia da obra.');
+                              } finally {
+                                setEnviandoObraEdicaoIdx(null);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="sm:col-span-2 flex justify-end">
+                        <label className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="obra_bonus_edicao"
+                            checked={Boolean(obra.eh_bonus)}
+                            onChange={() =>
+                              setEditandoArtista((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      obras: prev.obras.map((o, i) => ({ ...o, eh_bonus: i === idx })),
+                                    }
+                                  : null
+                              )
+                            }
+                          />
+                          Bônus
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setEditandoArtista(null)}
+                  disabled={salvandoEdicao}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={salvandoEdicao || enviandoFotoEdicao}
+                  className="px-5 py-2 rounded-xl bg-[#E04428] hover:bg-[#C8381E] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                >
+                  {salvandoEdicao ? 'Salvando...' : 'SALVAR ALTERAÇÕES'}
+                </button>
+              </div>
             </form>
           </div>
         </div>

@@ -1139,6 +1139,93 @@ app.post(
   })
 );
 
+app.put(
+  '/api/artistas/:id',
+  exigirAuth,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const atual = await database.get('SELECT * FROM artistas WHERE id = ?', [id]);
+    if (!atual) {
+      res.status(404).json({ erro: 'Artista não encontrado.' });
+      return;
+    }
+
+    const {
+      nome_completo,
+      nome_artistico,
+      dominio_publico,
+      ativo,
+      cidade_origem,
+      data_nascimento,
+      data_falecimento,
+      linguagem_id,
+      minibio,
+      foto_url,
+      obras,
+    } = req.body ?? {};
+
+    if (Array.isArray(obras)) {
+      if (obras.length > 0) {
+        const bonusCount = obras.filter((o: any) => Boolean(o.eh_bonus)).length;
+        if (bonusCount !== 1) {
+          res.status(400).json({ erro: 'É obrigatório manter exatamente 1 obra marcada como "Obra Bônus".' });
+          return;
+        }
+        if (obras.some((o: any) => !String(o.titulo || '').trim())) {
+          res.status(400).json({ erro: 'Todas as obras devem ter um título preenchido.' });
+          return;
+        }
+      }
+    }
+
+    await withTransaction(async (tx) => {
+      await tx.run(
+        `UPDATE artistas
+         SET nome_completo = ?, nome_artistico = ?, dominio_publico = ?, ativo = ?,
+             cidade_origem = ?, data_nascimento = ?, data_falecimento = ?,
+             linguagem_id = ?, minibio = ?, foto_url = ?
+         WHERE id = ?`,
+        [
+          nome_completo !== undefined ? String(nome_completo).trim() : atual.nome_completo,
+          nome_artistico !== undefined ? String(nome_artistico).trim() : atual.nome_artistico,
+          dominio_publico !== undefined ? boolVal(dominio_publico) : atual.dominio_publico,
+          ativo !== undefined ? boolVal(ativo) : atual.ativo,
+          cidade_origem !== undefined ? String(cidade_origem).trim() : atual.cidade_origem,
+          data_nascimento !== undefined ? String(data_nascimento).trim() : atual.data_nascimento,
+          data_falecimento !== undefined ? String(data_falecimento).trim() : atual.data_falecimento,
+          linguagem_id !== undefined && Number(linguagem_id) > 0 ? Number(linguagem_id) : atual.linguagem_id,
+          minibio !== undefined ? String(minibio).trim() : atual.minibio,
+          foto_url !== undefined ? String(foto_url).trim() : atual.foto_url,
+          id,
+        ]
+      );
+
+      if (Array.isArray(obras)) {
+        for (const o of obras) {
+          if (!o?.id) continue;
+          await tx.run(
+            `UPDATE obras
+             SET titulo = ?, tipo_midia = ?, eh_bonus = ?, arquivo_url = ?
+             WHERE id = ? AND artista_id = ?`,
+            [
+              String(o.titulo || '').trim(),
+              String(o.tipo_midia || 'imagem').trim(),
+              boolVal(o.eh_bonus),
+              String(o.arquivo_url || '').trim(),
+              Number(o.id),
+              id,
+            ]
+          );
+        }
+      }
+    });
+
+    const atualizado = await database.get('SELECT * FROM artistas WHERE id = ?', [id]);
+    const obrasAtualizadas = await database.all('SELECT * FROM obras WHERE artista_id = ? ORDER BY ordem ASC', [id]);
+    res.json({ ...atualizado, obras: obrasAtualizadas });
+  })
+);
+
 app.delete(
   '/api/artistas/:id',
   exigirAuth,
