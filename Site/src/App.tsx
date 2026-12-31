@@ -89,6 +89,55 @@ export const App: React.FC = () => {
       .catch(() => {});
   }, [rotaLink]);
 
+  const obraDestaqueVisual = useMemo(() => {
+    const artistasVisuais = artistas.filter(
+      (a) =>
+        String(a.linguagem_sigla || '').toUpperCase() === 'ART' ||
+        /visuais/i.test(String(a.linguagem_nome || ''))
+    );
+
+    const candidatoPreferido = artistasVisuais.find((a) =>
+      (a.obras || []).some((o: any) => /monalisa/i.test(String(o.titulo || '')) && o.arquivo_url)
+    );
+    const obraPreferida = candidatoPreferido?.obras?.find(
+      (o: any) => /monalisa/i.test(String(o.titulo || '')) && o.arquivo_url
+    );
+
+    if (candidatoPreferido && obraPreferida) {
+      return {
+        tituloObra: obraPreferida.titulo,
+        nomeArtista: candidatoPreferido.nome_artistico,
+        linguagemSigla: candidatoPreferido.linguagem_sigla || 'ART',
+        ehBonus: Boolean(obraPreferida.eh_bonus),
+        arquivoUrl: apiUrl(obraPreferida.arquivo_url),
+        artistaObj: candidatoPreferido,
+      };
+    }
+
+    for (const artista of artistasVisuais) {
+      const obraComArquivo = (artista.obras || []).find((o: any) => Boolean(o.arquivo_url));
+      if (obraComArquivo) {
+        return {
+          tituloObra: obraComArquivo.titulo,
+          nomeArtista: artista.nome_artistico,
+          linguagemSigla: artista.linguagem_sigla || 'ART',
+          ehBonus: Boolean(obraComArquivo.eh_bonus),
+          arquivoUrl: apiUrl(obraComArquivo.arquivo_url),
+          artistaObj: artista,
+        };
+      }
+    }
+
+    return {
+      tituloObra: 'Monalisa',
+      nomeArtista: 'Leonardo Davinci',
+      linguagemSigla: 'ART',
+      ehBonus: false,
+      arquivoUrl: apiUrl('/api/midia/obras_1798705376215_8676f05a_LeonardodaVinci_Monalisa.png'),
+      artistaObj: null,
+    };
+  }, [artistas]);
+
   const pontosFiltrados = useMemo(() => {
     const lista = mapaDados?.pontos || [];
     return lista.filter((p) => {
@@ -231,15 +280,25 @@ export const App: React.FC = () => {
                 {/* Carta Dupla Face 3D interativa direto na capa! */}
                 <div className="lg:col-span-5 flex flex-col items-center">
                   <Card3DWeb
-                    tituloObra={artistas[0]?.obras?.[0]?.titulo || 'Horizonte Urbano'}
-                    nomeArtista={artistas[0]?.nome_artistico || 'Marina Costa'}
-                    linguagemSigla={artistas[0]?.linguagem_sigla || 'ART'}
-                    anuncioTitulo="ArtDoor — Mídia com responsabilidade cultural"
-                    pontoDescricao="Salvador • Farol da Barra"
-                    onClickArtista={() => setSecao('artistas')}
+                    tituloObra={obraDestaqueVisual.tituloObra}
+                    nomeArtista={obraDestaqueVisual.nomeArtista}
+                    linguagemSigla={obraDestaqueVisual.linguagemSigla}
+                    ehBonus={obraDestaqueVisual.ehBonus}
+                    arquivoUrl={obraDestaqueVisual.arquivoUrl}
+                    anuncioTitulo={`Baixe o App Artdoor e aproveite a Cultura de ${visao?.cidade?.nome || 'Salvador'}.`}
+                    anuncioTipo="institucional_artdoor"
+                    anuncioCta={PORTAL_URLS.app}
+                    pontoBairro="Barra"
+                    onClickArtista={() => {
+                      if (obraDestaqueVisual.artistaObj) {
+                        setArtistaModal(obraDestaqueVisual.artistaObj);
+                      } else {
+                        setSecao('artistas');
+                      }
+                    }}
                   />
                   <p className="text-xs text-slate-300 mt-3 text-center max-w-xs">
-                    Experimente clicar na carta acima: frente com a obra de arte, verso com o anúncio fixo do ponto.
+                    Experimente clicar na carta acima: frente com a obra de artes visuais, verso com o anúncio do ponto.
                   </p>
                 </div>
               </div>
