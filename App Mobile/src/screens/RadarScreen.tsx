@@ -17,6 +17,7 @@ import { playAlertSound, triggerLocalNotification, unlockAudio } from '../notifi
 import { CORES } from '../theme';
 import { FlipCard3D } from '../components/FlipCard3D';
 import { RadarMap } from '../components/RadarMap';
+import { FormularioModal, type FormularioInterativoMobile } from '../components/FormularioModal';
 
 const LOCAIS_SALVADOR = [
   { nome: 'Farol da Barra', lat: -13.0103, lng: -38.5329 },
@@ -38,6 +39,7 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
   const [feedback, setFeedback] = useState('');
   const [alertaProximo, setAlertaProximo] = useState<any>(null);
   const [cartaRecemColetada, setCartaRecemColetada] = useState<any>(null);
+  const [formularioPontoAberto, setFormularioPontoAberto] = useState<FormularioInterativoMobile | null>(null);
   const [gpsAtivo, setGpsAtivo] = useState(false);
   const notificadosRef = useRef<Set<number>>(new Set());
   const watchSubRef = useRef<Location.LocationSubscription | null>(null);
@@ -420,6 +422,38 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
                   />
                 </View>
 
+                {cartaRecemColetada.formulario_ponto && (
+                  <TouchableOpacity
+                    style={styles.surveyInviteBtn}
+                    onPress={() => {
+                      const form = {
+                        ...cartaRecemColetada.formulario_ponto,
+                        ponto_id: cartaRecemColetada.ponto?.id || cartaRecemColetada.formulario_ponto.ponto_id,
+                        ponto_bairro: cartaRecemColetada.ponto?.bairro || '',
+                      };
+                      setCartaRecemColetada(null);
+                      setFormularioPontoAberto(form);
+                    }}
+                  >
+                    <Ionicons
+                      name={cartaRecemColetada.formulario_ponto.tipo === 'quiz' ? 'help-circle' : 'clipboard'}
+                      size={18}
+                      color="#FFF"
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.surveyInviteTitle}>
+                        {cartaRecemColetada.formulario_ponto.tipo === 'quiz'
+                          ? `Quiz Cultural disponível • +${cartaRecemColetada.formulario_ponto.pontuacao} pts`
+                          : `Pesquisa rápida deste local • +${cartaRecemColetada.formulario_ponto.pontuacao} pts`}
+                      </Text>
+                      <Text style={styles.surveyInviteSub} numberOfLines={1}>
+                        {cartaRecemColetada.formulario_ponto.titulo} (anônimo • voluntário)
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color="#FFF" />
+                  </TouchableOpacity>
+                )}
+
                 <TouchableOpacity
                   style={styles.modalCloseBtn}
                   onPress={() => setCartaRecemColetada(null)}
@@ -431,6 +465,16 @@ export const RadarScreen: React.FC<RadarScreenProps> = ({ onColetaFeita }) => {
           </View>
         </View>
       </Modal>
+
+      {/* Modal de Pesquisa de Perfil Geolocalizada / Quiz disparado pelo Ponto de Arte */}
+      <FormularioModal
+        formulario={formularioPontoAberto}
+        onClose={() => setFormularioPontoAberto(null)}
+        onConcluido={(pts) => {
+          if (pts > 0) setFeedback(`Obrigado! +${pts} pontos creditados no seu Extrato.`);
+          onColetaFeita();
+        }}
+      />
     </View>
   );
 };
@@ -581,4 +625,17 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   modalCloseText: { color: '#FFF', fontWeight: '700', fontSize: 14 },
+  surveyInviteBtn: {
+    width: '100%',
+    backgroundColor: CORES.blue,
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+  },
+  surveyInviteTitle: { color: '#FFF', fontSize: 12, fontWeight: '900' },
+  surveyInviteSub: { color: '#E0F2FE', fontSize: 11, marginTop: 1 },
 });

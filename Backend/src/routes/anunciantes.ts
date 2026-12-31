@@ -8,6 +8,7 @@ import { JWT_SECRET } from '../middleware/auth.js';
 import { consultarCnpjReceita, formatarCnpj, limparCnpj, validarCnpj } from '../utils/cnpj.js';
 import { salvarMidiaPermanente } from '../utils/storage.js';
 import { calcularLimitesPorCategoria, normalizarCategoria } from '../utils/cotaCultural.js';
+import { construirPerfisAnonimosPontos } from './formularios.js';
 
 export const anunciantesRouter = Router();
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
@@ -570,6 +571,9 @@ anunciantesRouter.get(
       saldoComercialPorCat.set(c.categoria, Math.max(0, c.limite_comercial - maxOcupado));
     }
 
+    // Perfis anônimos de audiência por Ponto de Arte (k-anonimato LGPD: apenas pontos com >= 5 respostas)
+    const perfisPontos = await construirPerfisAnonimosPontos(cidadeId, 5);
+
     const pontosMapeados = pontos.map((p) => {
       const pid = Number(p.id);
       const cat = normalizarCategoria(p.categoria);
@@ -586,6 +590,7 @@ anunciantesRouter.get(
         raio_metros: Number(p.raio_metros || 50),
         valor_reais: Number(p.valor_reais || valorPadrao),
         disponibilidade: disp,
+        perfil_audiencia: perfisPontos.get(pid) || null,
       };
     });
 

@@ -9,6 +9,7 @@ import {
   CalendarRange,
   Gift,
   Trophy,
+  ClipboardList,
   ArrowLeft,
   LogOut,
   Plus,
@@ -22,9 +23,10 @@ import { CuratorshipTab } from '../tabs/CuratorshipTab';
 import { ScheduleTab } from '../tabs/ScheduleTab';
 import { PartnersTab } from '../tabs/PartnersTab';
 import { ScoringSystemTab } from '../tabs/ScoringSystemTab';
+import { SurveysQuizTab } from '../tabs/SurveysQuizTab';
 import { corCategoria } from '../components/PointsMap';
 
-type Aba = 'visao' | 'pontos' | 'grupos' | 'curadoria' | 'programacao' | 'parceiros' | 'pontuacao';
+type Aba = 'visao' | 'pontos' | 'grupos' | 'curadoria' | 'programacao' | 'parceiros' | 'pesquisas' | 'pontuacao';
 
 interface ResumoCidade {
   cidade: Cidade;
@@ -67,6 +69,7 @@ export const CityWorkspace: React.FC<CityWorkspaceProps> = ({
     { id: 'curadoria', label: 'Mostras & B.O.A.', icon: <Palette className="w-4 h-4" /> },
     { id: 'programacao', label: 'Programação', icon: <CalendarRange className="w-4 h-4" /> },
     { id: 'parceiros', label: 'Parceiros & Prêmios', icon: <Gift className="w-4 h-4" /> },
+    { id: 'pesquisas', label: 'Pesquisas & Quiz', icon: <ClipboardList className="w-4 h-4" /> },
     { id: 'pontuacao', label: 'Pontuação & Sistema', icon: <Trophy className="w-4 h-4" /> },
   ];
 
@@ -303,6 +306,7 @@ export const CityWorkspace: React.FC<CityWorkspaceProps> = ({
         {aba === 'curadoria' && <CuratorshipTab cidade={cidadeAtual} onChanged={carregarResumo} />}
         {aba === 'programacao' && <ScheduleTab cidade={cidadeAtual} />}
         {aba === 'parceiros' && <PartnersTab cidade={cidadeAtual} />}
+        {aba === 'pesquisas' && <SurveysQuizTab cidade={cidadeAtual} />}
         {aba === 'pontuacao' && <ScoringSystemTab />}
       </main>
     </div>

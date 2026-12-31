@@ -290,6 +290,43 @@ export function initDatabase() {
       avaliado_em TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS formularios_interativos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      cidade_id INTEGER NOT NULL REFERENCES cidades(id) ON DELETE CASCADE,
+      mostra_id INTEGER REFERENCES mostras(id) ON DELETE SET NULL,
+      tipo TEXT NOT NULL DEFAULT 'pesquisa',
+      titulo TEXT NOT NULL,
+      descricao TEXT DEFAULT '',
+      pontuacao INTEGER NOT NULL DEFAULT 120,
+      escopo_entrega TEXT NOT NULL DEFAULT 'todos_pontos_aleatorio',
+      categorias_json TEXT NOT NULL DEFAULT '[]',
+      pontos_ids_json TEXT NOT NULL DEFAULT '[]',
+      perguntas_json TEXT NOT NULL DEFAULT '[]',
+      ativo INTEGER NOT NULL DEFAULT 1,
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS formularios_participacoes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      formulario_id INTEGER NOT NULL REFERENCES formularios_interativos(id) ON DELETE CASCADE,
+      jogador_id INTEGER NOT NULL REFERENCES jogadores(id) ON DELETE CASCADE,
+      ponto_id INTEGER REFERENCES pontos(id) ON DELETE SET NULL,
+      acertos INTEGER,
+      total_perguntas INTEGER,
+      pontos_creditados INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS formularios_respostas_anonimas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      formulario_id INTEGER NOT NULL REFERENCES formularios_interativos(id) ON DELETE CASCADE,
+      ponto_id INTEGER REFERENCES pontos(id) ON DELETE SET NULL,
+      categoria_ponto TEXT DEFAULT '',
+      bairro_ponto TEXT DEFAULT '',
+      respostas_json TEXT NOT NULL DEFAULT '{}',
+      criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS jogadores (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       nome TEXT NOT NULL,

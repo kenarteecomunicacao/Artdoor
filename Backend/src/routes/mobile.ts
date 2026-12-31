@@ -7,6 +7,7 @@ import { database, isPostgres, withTransaction } from '../database.js';
 import { JWT_SECRET } from '../middleware/auth.js';
 import { obterOuPreencherBairroPonto } from '../utils/bairro.js';
 import { salvarMidiaPermanente } from '../utils/storage.js';
+import { buscarFormularioElegivelNoPonto, type PerguntaFormulario } from './formularios.js';
 
 export const mobileRouter = Router();
 
@@ -570,6 +571,14 @@ mobileRouter.post(
       longitude: ponto.longitude,
     });
 
+    // Verifica se existe Pesquisa de Perfil ou Quiz geolocalizado elegível para este Ponto de Arte!
+    const formularioPonto = await buscarFormularioElegivelNoPonto({
+      cidadeId: Number(ponto.cidade_id || jog.cidade_id || 1),
+      jogadorId: Number(jog.id),
+      pontoId: Number(ponto.id),
+      pontoCategoria: String(ponto.categoria || ''),
+    });
+
     res.status(201).json({
       ja_completo: false,
       coleta_id: resultado.coletaId,
@@ -592,6 +601,7 @@ mobileRouter.post(
       },
       anuncio: { titulo: anuncioTitulo, tipo: anuncioTipo, cta_url: anuncioCta },
       ponto: { id: Number(ponto.id), descricao: ponto.descricao, bairro: bairroPonto },
+      formulario_ponto: formularioPonto,
     });
   })
 );
@@ -1244,6 +1254,193 @@ mobileRouter.get(
     res.json({
       saldo_mostra_atual: saldo,
       itens: itens.map((i) => ({ ...i, id: Number(i.id), pontos_delta: Number(i.pontos_delta) })),
+    });
+  })
+);
+
+// Pesquisas de Perfil (anônimas LGPD) & Quizzes Culturais ativos na cidade do jogador
+mobileRouter.get(
+  '/formularios',
+  exigirJogador,
+  wrap(async (req, res) => {
+    const jog = await database.get('SELECT id, cidade_id FROM jogadores WHERE id = ?', [req.jogador.id]);
+    const cidadeId = Number(jog?.cidade_id || 1);
+
+    const rows = await database.all(
+      `SELECT * FROM formularios_interativos
+       WHERE cidade_id = ? AND ativo = ?
+       ORDER BY id DESC`,
+      [cidadeId, boolVal(true)]
+    );
+
+    const participacoes = await database.all(
+      'SELECT formulario_id, ponto_id, acertos, total_perguntas, pontos_creditados FROM formularios_participacoes WHERE jogador_id = ?',
+      [jog.id]
+    );
+
+    const lista = rows
+      .filter((r) => String(r.escopo_entrega) === 'geral_app' || String(r.tipo) === 'quiz')
+      .map((r) => {
+        const fid = Number(r.id);
+        const part = participacoes.find((p) => Number(p.formulario_id) === fid && !p.ponto_id) ||
+          (r.tipo === 'quiz' ? participacoes.find((p) => Number(p.formulario_id) === fid) : null);
+        let perguntas: PerguntaFormulario[] = [];
+        try {
+          perguntas = JSON.parse(String(r.perguntas_json || '[]'));
+        } catch {
+          perguntas = [];
+        }
+        return {
+          id: fid,
+          tipo: r.tipo === 'quiz' ? 'quiz' : 'pesquisa',
+          titulo: r.titulo,
+          descricao: r.descricao || '',
+          pontuacao: Number(r.pontuacao || 0),
+          escopo_entrega: r.escopo_entrega,
+          ja_respondido: Boolean(part),
+          acertos: part?.acertos !== null && part?.acertos !== undefined ? Number(part.acertos) : null,
+          total_perguntas: perguntas.length,
+          perguntas: perguntas.map((q) => ({
+            id: q.id,
+            enunciado: q.enunciado,
+            tipo_resposta: q.tipo_resposta,
+            opcoes: q.opcoes || [],
+          })),
+        };
+      });
+
+    res.json(lista);
+  })
+);
+
+mobileRouter.post(
+  '/formularios/:id/responder',
+  exigirJogador,
+  wrap(async (req, res) => {
+    const fid = Number(req.params.id);
+    const { ponto_id = null, respostas = {} } = req.body ?? {};
+
+    const jog = await database.get('SELECT * FROM jogadores WHERE id = ?', [req.jogador.id]);
+    const form = await database.get('SELECT * FROM formularios_interativos WHERE id = ? AND ativo = ?', [
+      fid,
+      boolVal(true),
+    ]);
+    if (!form) {
+      res.status(404).json({ erro: 'Pesquisa ou Quiz não encontrado ou já encerrado.' });
+      return;
+    }
+
+    const { mostra, rodada } = await getMostraERodadaAtiva(Number(jog?.cidade_id || 1));
+    const pontoIdNum = ponto_id ? Number(ponto_id) : null;
+
+    // Impede duplicidade de pontuação (em pesquisa: 1x por ponto; em quiz: 1x global)
+    const jaExiste =
+      form.tipo === 'quiz'
+        ? await database.get(
+            'SELECT id FROM formularios_participacoes WHERE formulario_id = ? AND jogador_id = ? LIMIT 1',
+            [fid, jog.id]
+          )
+        : pontoIdNum
+        ? await database.get(
+            'SELECT id FROM formularios_participacoes WHERE formulario_id = ? AND jogador_id = ? AND ponto_id = ? LIMIT 1',
+            [fid, jog.id, pontoIdNum]
+          )
+        : await database.get(
+            'SELECT id FROM formularios_participacoes WHERE formulario_id = ? AND jogador_id = ? AND ponto_id IS NULL LIMIT 1',
+            [fid, jog.id]
+          );
+
+    if (jaExiste) {
+      res.status(409).json({ erro: 'Você já respondeu a este questionário.' });
+      return;
+    }
+
+    let perguntas: PerguntaFormulario[] = [];
+    try {
+      perguntas = JSON.parse(String(form.perguntas_json || '[]'));
+    } catch {
+      perguntas = [];
+    }
+
+    let categoriaPonto = '';
+    let bairroPonto = '';
+    if (pontoIdNum) {
+      const pt = await database.get('SELECT id, categoria, bairro, latitude, longitude FROM pontos WHERE id = ?', [pontoIdNum]);
+      if (pt) {
+        categoriaPonto = String(pt.categoria || '');
+        bairroPonto = await obterOuPreencherBairroPonto(pt);
+      }
+    }
+
+    // Correção educativa caso seja Quiz
+    let acertos: number | null = null;
+    const correcao: Array<{
+      pergunta_id: string;
+      acertou: boolean;
+      correta_opcao: string;
+      explicacao: string;
+    }> = [];
+
+    if (form.tipo === 'quiz') {
+      let ac = 0;
+      for (const q of perguntas) {
+        const respUser = respostas?.[q.id];
+        const idxCorreto = q.correta_idx !== undefined && q.correta_idx !== null ? Number(q.correta_idx) : null;
+        const corretaOpcao = idxCorreto !== null && q.opcoes?.[idxCorreto] ? q.opcoes[idxCorreto] : '';
+        const acertou = Boolean(corretaOpcao && String(respUser || '').trim() === corretaOpcao);
+        if (acertou) ac += 1;
+        correcao.push({
+          pergunta_id: q.id,
+          acertou,
+          correta_opcao: corretaOpcao,
+          explicacao: q.explicacao || '',
+        });
+      }
+      acertos = ac;
+    }
+
+    const pts = jog.apenas_colecionador ? 0 : Math.max(0, Number(form.pontuacao || (form.tipo === 'quiz' ? 20 : 120)));
+    const codEvento = form.tipo === 'quiz' ? 'QUIZ_ARTES' : 'PESQUISA_PERFIL';
+
+    await withTransaction(async (tx) => {
+      // 1) Respostas 100% ANÔNIMAS (LGPD: zero jogador_id, zero e-mail, apenas ponto_id/categoria/bairro)
+      await tx.run(
+        `INSERT INTO formularios_respostas_anonimas (formulario_id, ponto_id, categoria_ponto, bairro_ponto, respostas_json)
+         VALUES (?, ?, ?, ?, ?)`,
+        [fid, pontoIdNum, categoriaPonto, bairroPonto, JSON.stringify(respostas || {})]
+      );
+
+      // 2) Recibo de participação separado (apenas para controle de 1× pontuação)
+      await tx.run(
+        `INSERT INTO formularios_participacoes (formulario_id, jogador_id, ponto_id, acertos, total_perguntas, pontos_creditados)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [fid, jog.id, pontoIdNum, acertos, perguntas.length, pts]
+      );
+
+      // 3) Crédito no Extrato Auditável
+      if (pts > 0 && mostra) {
+        const refTxt = pontoIdNum
+          ? `${form.titulo} (${bairroPonto || categoriaPonto || `Ponto #${pontoIdNum}`})`
+          : form.titulo;
+        const motivoTxt =
+          form.tipo === 'quiz'
+            ? `Participação em Quiz Cultural (${acertos ?? 0}/${perguntas.length} acertos — pontua pela participação)`
+            : 'Resposta voluntária e anônima (LGPD) em Pesquisa de Perfil de Ponto';
+        await tx.run(
+          `INSERT INTO extrato_pontuacao (mostra_id, rodada_id, usuario_nome, usuario_email, tipo_evento, referencia, pontos_delta, status, motivo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'VALIDO', ?)`,
+          [mostra.id, rodada?.id ?? null, jog.nome, jog.email, codEvento, refTxt, pts, motivoTxt]
+        );
+      }
+    });
+
+    res.json({
+      ok: true,
+      tipo: form.tipo,
+      pontos_ganhos: pts,
+      acertos,
+      total_perguntas: perguntas.length,
+      correcao,
     });
   })
 );

@@ -13,6 +13,7 @@ import { mobileRouter } from './routes/mobile.js';
 import { publicoRouter } from './routes/publico.js';
 import { anunciantesRouter } from './routes/anunciantes.js';
 import { parceirosPortalRouter } from './routes/parceiros.js';
+import { formulariosRouter } from './routes/formularios.js';
 import { consultarCnpjReceita } from './utils/cnpj.js';
 import { salvarMidiaPermanente } from './utils/storage.js';
 
@@ -33,6 +34,7 @@ app.use('/api/mobile', mobileRouter);
 app.use('/api/publico', publicoRouter);
 app.use('/api/anunciantes', anunciantesRouter);
 app.use('/api/parceiros-portal', parceirosPortalRouter);
+app.use('/api/formularios', formulariosRouter);
 
 const uploadMemoria = multer({
   storage: multer.memoryStorage(),

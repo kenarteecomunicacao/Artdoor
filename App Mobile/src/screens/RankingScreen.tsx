@@ -20,6 +20,7 @@ import {
   gerarCodigoFotoPremio,
   selecionarFotoDispositivoWeb,
 } from '../utils/photoStamp';
+import { FormularioModal, type FormularioInterativoMobile } from '../components/FormularioModal';
 
 interface RankingScreenProps {
   refreshKey: number;
@@ -34,6 +35,8 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
   const [voucherModal, setVoucherModal] = useState<any>(null);
   const [resgatandoId, setResgatandoId] = useState<number | null>(null);
   const [quizRespondido, setQuizRespondido] = useState(false);
+  const [formulariosAtivos, setFormulariosAtivos] = useState<any[]>([]);
+  const [formularioAberto, setFormularioAberto] = useState<FormularioInterativoMobile | null>(null);
 
   // Estado do Modal de Foto com o Prêmio (Câmera + Carimbo Galo/#artdoor/Link + Travas LGPD)
   const [fotoModalResgate, setFotoModalResgate] = useState<any>(null);
@@ -251,8 +254,12 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
   const carregar = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiMobile('/api/mobile/ranking');
+      const [res, forms] = await Promise.all([
+        apiMobile('/api/mobile/ranking'),
+        apiMobile('/api/mobile/formularios').catch(() => []),
+      ]);
       setDados(res);
+      setFormulariosAtivos(Array.isArray(forms) ? forms : []);
     } finally {
       setLoading(false);
     }
@@ -532,24 +539,68 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
         </>
       )}
 
-      {/* Quiz Cultural Pontuável */}
-      <View style={styles.quizCard}>
-        <Text style={styles.quizTag}>QUIZ CULTURAL • PONTUA PELA PARTICIPAÇÃO</Text>
-        <Text style={styles.quizQuestion}>
-          Qual linguagem artística você mais gosta de descobrir andando pela cidade?
-        </Text>
-        {quizRespondido ? (
-          <Text style={styles.quizDone}>✓ Quiz respondido nesta sessão! Confira os pontos no seu Extrato.</Text>
-        ) : (
-          <View style={styles.quizOpts}>
-            {['Literatura & Poesia', 'Artes Visuais', 'Música & Dança', 'Teatro & Fotografia'].map((op) => (
-              <TouchableOpacity key={op} style={styles.quizBtn} onPress={() => responderQuiz(op)}>
-                <Text style={styles.quizBtnText}>{op}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-      </View>
+      {/* Pesquisas de Perfil & Quizzes Culturais dinâmicos cadastrados pela KEN */}
+      {formulariosAtivos.length > 0 ? (
+        <View style={{ marginTop: 10 }}>
+          <Text style={styles.sectionTitle}>Pesquisas & Quizzes Culturais</Text>
+          {formulariosAtivos.map((f) => (
+            <View key={f.id} style={styles.quizCard}>
+              <Text style={styles.quizTag}>
+                {f.tipo === 'quiz'
+                  ? `QUIZ CULTURAL • +${f.pontuacao} PTS PELA PARTICIPAÇÃO`
+                  : `PESQUISA ANÔNIMA (LGPD) • +${f.pontuacao} PTS`}
+              </Text>
+              <Text style={styles.quizQuestion}>{f.titulo}</Text>
+              {f.descricao ? (
+                <Text style={{ fontSize: 12, color: CORES.muted, marginTop: 4 }}>{f.descricao}</Text>
+              ) : null}
+              {f.ja_respondido ? (
+                <Text style={styles.quizDone}>
+                  ✓ Já respondido!{f.tipo === 'quiz' && f.acertos !== null ? ` (${f.acertos}/${f.total_perguntas} acertos)` : ''} Pontos no Extrato.
+                </Text>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.fotoBtn, { marginTop: 10, backgroundColor: f.tipo === 'quiz' ? CORES.blue : CORES.navy }]}
+                  onPress={() => setFormularioAberto(f)}
+                >
+                  <Ionicons name={f.tipo === 'quiz' ? 'help-circle' : 'clipboard'} size={16} color="#FFF" />
+                  <Text style={styles.fotoBtnText}>
+                    Responder ({f.total_perguntas} pergunta{f.total_perguntas === 1 ? '' : 's'}) • +{f.pontuacao} pts
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={styles.quizCard}>
+          <Text style={styles.quizTag}>QUIZ CULTURAL • PONTUA PELA PARTICIPAÇÃO</Text>
+          <Text style={styles.quizQuestion}>
+            Qual linguagem artística você mais gosta de descobrir andando pela cidade?
+          </Text>
+          {quizRespondido ? (
+            <Text style={styles.quizDone}>✓ Quiz respondido nesta sessão! Confira os pontos no seu Extrato.</Text>
+          ) : (
+            <View style={styles.quizOpts}>
+              {['Literatura & Poesia', 'Artes Visuais', 'Música & Dança', 'Teatro & Fotografia'].map((op) => (
+                <TouchableOpacity key={op} style={styles.quizBtn} onPress={() => responderQuiz(op)}>
+                  <Text style={styles.quizBtnText}>{op}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+
+      <FormularioModal
+        formulario={formularioAberto}
+        onClose={() => setFormularioAberto(null)}
+        onConcluido={(pts) => {
+          if (pts > 0) setMsg(`+${pts} pontos creditados no seu Extrato!`);
+          onPontosAtualizados();
+          carregar();
+        }}
+      />
 
       {/* Modal Foto com o Prêmio (Câmera + Carimbo Galo/#artdoor/Link + Travas LGPD) */}
       <Modal visible={Boolean(fotoModalResgate)} transparent animationType="slide">

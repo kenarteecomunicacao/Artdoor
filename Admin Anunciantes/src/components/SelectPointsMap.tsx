@@ -8,6 +8,7 @@ export interface PontoDisponivel {
   latitude: number;
   longitude: number;
   disponibilidade: 'disponivel' | 'reservado' | 'indisponivel' | 'cota_esgotada';
+  perfil_audiencia?: { total_respostas: number; destaques: string[] } | null;
 }
 
 interface SelectPointsMapProps {
@@ -96,11 +97,20 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
         ? 'Reservado (aguardando pagamento)'
         : 'Indisponível neste período';
 
+      const perfilHtml =
+        p.perfil_audiencia && p.perfil_audiencia.destaques?.length > 0
+          ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #e2e8f0;color:#0f172a">
+               <strong style="color:#0088CC">📊 Perfil do público (${p.perfil_audiencia.total_respostas} resp. anônimas):</strong><br/>
+               ${p.perfil_audiencia.destaques.join(' • ')}
+             </div>`
+          : '';
+
       marker.bindTooltip(
-        `<div style="font-size:12px;line-height:1.35">
+        `<div style="font-size:12px;line-height:1.35;max-width:250px">
           <strong>${p.descricao}</strong><br/>
           <span>${p.categoria}</span><br/>
           <strong>${statusLabel}</strong>
+          ${perfilHtml}
         </div>`,
         { direction: 'top' }
       );

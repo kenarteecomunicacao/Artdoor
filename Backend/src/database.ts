@@ -109,6 +109,50 @@ export async function initAppDatabase(): Promise<void> {
       )
     `);
     await pool.query(`ALTER TABLE fotos_premios ENABLE ROW LEVEL SECURITY`);
+    // Tabelas de Pesquisas Geolocalizadas (anônimas LGPD por Ponto de Arte) e Quizzes Culturais
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS formularios_interativos (
+        id BIGSERIAL PRIMARY KEY,
+        cidade_id BIGINT NOT NULL REFERENCES cidades(id) ON DELETE CASCADE,
+        mostra_id BIGINT REFERENCES mostras(id) ON DELETE SET NULL,
+        tipo TEXT NOT NULL DEFAULT 'pesquisa',
+        titulo TEXT NOT NULL,
+        descricao TEXT DEFAULT '',
+        pontuacao INTEGER NOT NULL DEFAULT 120,
+        escopo_entrega TEXT NOT NULL DEFAULT 'todos_pontos_aleatorio',
+        categorias_json TEXT NOT NULL DEFAULT '[]',
+        pontos_ids_json TEXT NOT NULL DEFAULT '[]',
+        perguntas_json TEXT NOT NULL DEFAULT '[]',
+        ativo BOOLEAN NOT NULL DEFAULT TRUE,
+        criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query(`ALTER TABLE formularios_interativos ENABLE ROW LEVEL SECURITY`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS formularios_participacoes (
+        id BIGSERIAL PRIMARY KEY,
+        formulario_id BIGINT NOT NULL REFERENCES formularios_interativos(id) ON DELETE CASCADE,
+        jogador_id BIGINT NOT NULL REFERENCES jogadores(id) ON DELETE CASCADE,
+        ponto_id BIGINT REFERENCES pontos(id) ON DELETE SET NULL,
+        acertos INTEGER,
+        total_perguntas INTEGER,
+        pontos_creditados INTEGER NOT NULL DEFAULT 0,
+        criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query(`ALTER TABLE formularios_participacoes ENABLE ROW LEVEL SECURITY`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS formularios_respostas_anonimas (
+        id BIGSERIAL PRIMARY KEY,
+        formulario_id BIGINT NOT NULL REFERENCES formularios_interativos(id) ON DELETE CASCADE,
+        ponto_id BIGINT REFERENCES pontos(id) ON DELETE SET NULL,
+        categoria_ponto TEXT DEFAULT '',
+        bairro_ponto TEXT DEFAULT '',
+        respostas_json TEXT NOT NULL DEFAULT '{}',
+        criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query(`ALTER TABLE formularios_respostas_anonimas ENABLE ROW LEVEL SECURITY`);
     // Garante regra pontuável FOTO_PREMIO_HASHTAG (30 pts, 1x por prêmio)
     await pool.query(
       `INSERT INTO regras_pontuacao (codigo, nome, descricao, pontos, multiplicador_primeiro_clique, limite_por_obra, tipo, ativo, vigencia_futura)
