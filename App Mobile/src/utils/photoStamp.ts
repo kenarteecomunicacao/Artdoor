@@ -121,33 +121,36 @@ export async function carimbarFotoPremioWeb(
       ctx.restore();
     }
 
-    // 2) Faixa inferior translúcida elegante com #artdoor<Cidade> + link rastreável
-    const barH = Math.max(76, Math.round(height * 0.145));
-    const grad = ctx.createLinearGradient(0, height - barH * 1.4, 0, height);
+    // 2) Faixa inferior bem suave com #artdoor<Cidade> em destaque e link rastreável quase transparente (marca d'água sutil)
+    const barH = Math.max(66, Math.round(height * 0.125));
+    const grad = ctx.createLinearGradient(0, height - barH * 1.35, 0, height);
     grad.addColorStop(0, 'rgba(15, 23, 42, 0)');
-    grad.addColorStop(0.45, 'rgba(15, 23, 42, 0.72)');
-    grad.addColorStop(1, 'rgba(15, 23, 42, 0.92)');
+    grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.34)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0.56)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, height - barH * 1.4, width, barH * 1.4);
+    ctx.fillRect(0, height - barH * 1.35, width, barH * 1.35);
 
-    const padX = Math.round(width * 0.045);
-    const fontHash = Math.max(18, Math.round(width * 0.042));
-    const fontLink = Math.max(12, Math.round(width * 0.025));
+    const padX = Math.round(width * 0.042);
+    const fontHash = Math.max(17, Math.round(width * 0.038));
+    const fontLink = Math.max(10, Math.round(width * 0.02));
 
     ctx.save();
     ctx.textBaseline = 'bottom';
     ctx.textAlign = 'left';
 
-    // Hashtag em destaque (amarelo Artdoor)
+    // Hashtag visual limpa em amarelo Artdoor com leve sombra
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 4;
     ctx.font = `800 ${fontHash}px system-ui, -apple-system, sans-serif`;
     ctx.fillStyle = '#F7C631';
-    ctx.fillText(opts.hashtag, padX, height - Math.round(barH * 0.42));
+    ctx.fillText(opts.hashtag, padX, height - Math.round(barH * 0.38));
 
-    // Link rastreável limpo logo abaixo
+    // Link rastreável quase transparente (marca d'água discreta)
     const linkVisivel = opts.linkCurto.replace(/^https?:\/\//i, '');
-    ctx.font = `600 ${fontLink}px system-ui, -apple-system, sans-serif`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-    ctx.fillText(linkVisivel, padX, height - Math.round(barH * 0.14));
+    ctx.shadowBlur = 2;
+    ctx.font = `400 ${fontLink}px system-ui, -apple-system, sans-serif`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.fillText(linkVisivel, padX, height - Math.round(barH * 0.12));
     ctx.restore();
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.88);

@@ -87,47 +87,68 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
 
   async function compartilharFotoCarimbada() {
     if (!fotoModalResgate) return;
+    setFotoErro('');
     const hashtag = dados?.hashtag_cidade || '#artdoorsalvador';
     const siteBase = (dados?.site_base_url || 'https://artdoor-site.onrender.com').replace(/\/+$/, '');
     const link = `${siteBase}/p/${fotoCodigoLink}`;
     const texto = `Ganhei "${fotoModalResgate.premio_nome}" jogando Artdoor! ${hashtag} ${link}`;
 
     if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
-      try {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(texto);
-        }
-      } catch {
-        // ignora
-      }
-
+      // IMPORTANTE (iOS Safari): navigator.share PRECISA ser a 1ª chamada assíncrona do clique,
+      // sem await anterior (ex.: clipboard), senão o iOS perde o "gesto do usuário" e bloqueia a folha nativa!
       if (fotoBlob) {
         const arquivo = new File([fotoBlob], `artdoor-${fotoCodigoLink}.jpg`, { type: 'image/jpeg' });
         const navAny = navigator as any;
-        if (navAny.canShare && navAny.share && navAny.canShare({ files: [arquivo] })) {
+        if (typeof navAny.share === 'function') {
           try {
-            await navAny.share({
-              title: `Artdoor • ${hashtag}`,
-              text: texto,
-              files: [arquivo],
-            });
-            setFotoMsg('Compartilhamento aberto! Legenda com hashtag e link já copiados.');
-            return;
-          } catch {
-            // usuário cancelou ou não suportado
+            if (!navAny.canShare || navAny.canShare({ files: [arquivo] })) {
+              await navAny.share({
+                files: [arquivo],
+                title: `Artdoor • ${hashtag}`,
+                text: texto,
+              });
+              setFotoMsg('Pronto! No menu do celular você pode postar no Instagram/WhatsApp ou tocar em "Salvar Imagem".');
+              return;
+            }
+          } catch (err: any) {
+            if (err?.name === 'AbortError') return; // usuário fechou a folha de compartilhamento
           }
         }
-        // Fallback desktop/navegadores sem Web Share de arquivo: baixa a imagem carimbada + abre WhatsApp opcional
-        const dlUrl = URL.createObjectURL(fotoBlob);
-        const a = document.createElement('a');
-        a.href = dlUrl;
-        a.download = `artdoor-${fotoCodigoLink}.jpg`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
-        setFotoMsg(`Foto carimbada salva! Legenda (${hashtag} + link) copiada para colar no Instagram/WhatsApp.`);
+        // Fallback: dispara download direto anexado ao DOM
+        baixarFotoCarimbada();
         return;
       }
       Linking.openURL(`https://wa.me/?text=${encodeURIComponent(texto)}`).catch(() => {});
+    }
+  }
+
+  function baixarFotoCarimbada() {
+    if (!fotoBlob || typeof document === 'undefined') return;
+    const dlUrl = URL.createObjectURL(fotoBlob);
+    const a = document.createElement('a');
+    a.href = dlUrl;
+    a.download = `artdoor-${fotoCodigoLink}.jpg`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(dlUrl), 4000);
+    setFotoMsg('Download iniciado! No iPhone, se preferir salvar direto na Galeria, use "Compartilhar → Salvar Imagem".');
+  }
+
+  async function copiarLegendaFoto() {
+    if (!fotoModalResgate) return;
+    const hashtag = dados?.hashtag_cidade || '#artdoorsalvador';
+    const siteBase = (dados?.site_base_url || 'https://artdoor-site.onrender.com').replace(/\/+$/, '');
+    const link = `${siteBase}/p/${fotoCodigoLink}`;
+    const texto = `Ganhei "${fotoModalResgate.premio_nome}" jogando Artdoor! ${hashtag} ${link}`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(texto);
+        setFotoMsg(`Legenda copiada! Cole na legenda do Instagram/TikTok para aparecer nas buscas por ${hashtag}.`);
+      }
+    } catch {
+      setFotoMsg(`Copie e cole na legenda: ${texto}`);
     }
   }
 
@@ -489,9 +510,19 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
                 <View style={styles.fotoPreviewWrap}>
                   <Image source={{ uri: fotoPreviewUrl }} style={styles.fotoPreviewImg} resizeMode="contain" />
                   <TouchableOpacity style={styles.shareStampedBtn} onPress={compartilharFotoCarimbada}>
-                    <Ionicons name="share-social" size={16} color={CORES.navy} />
-                    <Text style={styles.shareStampedBtnText}>Compartilhar / Baixar foto pronta</Text>
+                    <Ionicons name="share-social" size={16} color="#FFF" />
+                    <Text style={styles.shareStampedBtnText}>Compartilhar / Salvar na Galeria</Text>
                   </TouchableOpacity>
+                  <View style={styles.cameraActionsRow}>
+                    <TouchableOpacity style={styles.copyLegendBtn} onPress={copiarLegendaFoto}>
+                      <Ionicons name="copy-outline" size={14} color={CORES.navy} />
+                      <Text style={styles.copyLegendBtnText}>Copiar legenda + #</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.copyLegendBtn} onPress={baixarFotoCarimbada}>
+                      <Ionicons name="download-outline" size={14} color={CORES.navy} />
+                      <Text style={styles.copyLegendBtnText}>Baixar JPG</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ) : null}
 
@@ -759,17 +790,28 @@ const styles = StyleSheet.create({
   },
   shareStampedBtn: {
     width: '100%',
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FCD34D',
-    paddingVertical: 10,
+    backgroundColor: CORES.blue,
+    paddingVertical: 11,
     borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  shareStampedBtnText: { color: CORES.navy, fontSize: 12, fontWeight: '800' },
+  shareStampedBtnText: { color: '#FFF', fontSize: 12, fontWeight: '800' },
+  copyLegendBtn: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingVertical: 8,
+    borderRadius: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  copyLegendBtnText: { color: CORES.navy, fontSize: 11, fontWeight: '700' },
   lgpdBox: {
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
