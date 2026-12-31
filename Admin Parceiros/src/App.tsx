@@ -1005,7 +1005,7 @@ export const App: React.FC = () => {
                 <div className="bg-white rounded-2xl border border-slate-200 p-5">
                   <div className="text-xs font-extrabold text-[#1E2C3E] mb-3">Prévia 3D da Carta Dupla Face</div>
                   <PreviewCard3D
-                    anuncioTitulo={novoPremio.anuncio_titulo || novoPremio.nome || 'Seu anúncio cultural'}
+                    anuncioTitulo={novoPremio.anuncio_titulo || ''}
                     criativoUrl={novoPremio.criativo_url}
                     ctaUrl={novoPremio.cta_url}
                     marca={resumo.parceiro?.nome || parceiro.nome}

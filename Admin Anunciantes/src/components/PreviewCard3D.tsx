@@ -60,9 +60,13 @@ export const PreviewCard3D: React.FC<PreviewCard3DProps> = ({
               </span>
             </div>
 
-            {/* Corpo central: Arte vertical 3:4 + chamada + botão CTA */}
-            <div className="flex-1 flex flex-col items-center justify-center gap-2 py-1.5 min-h-0">
-              <div className="w-full max-w-[174px] aspect-[3/4] rounded-xl overflow-hidden border border-amber-200/80 bg-white flex flex-col items-center justify-center shadow-xs shrink-0">
+            {/* Corpo central: Arte vertical 3:4 + botão CTA */}
+            <div className="flex-1 flex flex-col items-center justify-center gap-2.5 py-1 min-h-0">
+              <div
+                className={`w-full ${
+                  criativoUrl ? 'max-w-[192px]' : 'max-w-[174px]'
+                } aspect-[3/4] rounded-xl overflow-hidden border border-amber-200/80 bg-white flex flex-col items-center justify-center shadow-xs shrink-0`}
+              >
                 {criativoUrl ? (
                   <img
                     src={criativoUrl}
@@ -85,12 +89,14 @@ export const PreviewCard3D: React.FC<PreviewCard3DProps> = ({
                 )}
               </div>
 
-              <div className="text-[11px] font-bold text-[#1E2C3E] leading-tight text-center line-clamp-2 px-1">
-                {anuncioTitulo || 'Título / chamada do seu anúncio'}
-              </div>
+              {!criativoUrl && anuncioTitulo ? (
+                <div className="text-[11px] font-bold text-[#1E2C3E] leading-tight text-center line-clamp-2 px-1">
+                  {anuncioTitulo}
+                </div>
+              ) : null}
 
               {ctaUrl && (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#E04428] text-white text-[10px] font-bold shadow-xs">
+                <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#E04428] text-white text-[10px] font-bold shadow-xs">
                   Saiba mais <ExternalLink className="w-2.5 h-2.5" />
                 </span>
               )}
