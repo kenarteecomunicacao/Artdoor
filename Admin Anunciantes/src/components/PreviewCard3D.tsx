@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCw, ExternalLink } from 'lucide-react';
+import { RotateCw, ExternalLink, MapPin, Image as ImageIcon } from 'lucide-react';
 
 interface PreviewCard3DProps {
   anuncioTitulo: string;
@@ -7,6 +7,7 @@ interface PreviewCard3DProps {
   ctaUrl?: string;
   marca?: string;
   selo?: string;
+  bairroExemplo?: string;
 }
 
 export const PreviewCard3D: React.FC<PreviewCard3DProps> = ({
@@ -15,6 +16,7 @@ export const PreviewCard3D: React.FC<PreviewCard3DProps> = ({
   ctaUrl,
   marca = 'Sua Marca',
   selo = 'ANÚNCIO',
+  bairroExemplo = 'Barra',
 }) => {
   const [virada, setVirada] = useState(true); // Já abre mostrando o verso (anúncio) para o anunciante ver sua arte!
 
@@ -23,52 +25,91 @@ export const PreviewCard3D: React.FC<PreviewCard3DProps> = ({
       <div className="scene-3d">
         <div
           onClick={() => setVirada((v) => !v)}
-          className={`card-3d w-[216px] h-[304px] ${virada ? 'is-flipped' : ''}`}
+          className={`card-3d w-[232px] h-[400px] ${virada ? 'is-flipped' : ''}`}
         >
-          {/* Frente: Obra ilustrativa */}
-          <div className="card-face bg-[#1E2C3E] text-white shadow-lg border border-white/15 flex flex-col justify-between p-4">
-            <span className="text-[10px] font-extrabold tracking-widest bg-black/40 px-2.5 py-0.5 rounded-full w-fit">
-              OBRA DA RODADA
-            </span>
-            <div className="text-center space-y-1">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#F7C631] to-[#E04428]" />
-              <div className="text-sm font-bold pt-2">Obra de Arte (Frente)</div>
-              <div className="text-[11px] text-slate-300">Rotacionada toda segunda-feira</div>
+          {/* Frente: Obra ilustrativa (proporção fiel 2:3 + rodapé) */}
+          <div className="card-face bg-[#141824] text-white shadow-xl border border-white/15 flex flex-col overflow-hidden">
+            <div className="flex-1 bg-gradient-to-br from-[#1E2C3E] via-[#312E81] to-[#0F172A] flex flex-col items-center justify-center p-4 text-center">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#F7C631] to-[#E04428] shadow-md mb-3" />
+              <div className="text-sm font-bold">Obra de Arte (Frente)</div>
+              <div className="text-[11px] text-slate-300 mt-1">
+                Formato 2:3 • Rotacionada toda segunda-feira
+              </div>
             </div>
-            <div className="text-[11px] text-[#F7C631] text-center font-semibold">Toque p/ ver seu anúncio ↻</div>
+            <div className="px-3.5 py-2.5 bg-[#0F141F] border-t border-white/10">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-xs font-bold truncate">Obra da Rodada</span>
+                <span className="px-1.5 py-0.5 rounded bg-sky-400/15 text-sky-300 text-[9px] font-extrabold">
+                  ART
+                </span>
+              </div>
+              <div className="flex items-center justify-between mt-1 text-[10px]">
+                <span className="text-sky-400 font-semibold">Artista da Mostra</span>
+                <span className="text-[#F7C631] font-medium">Toque p/ virar ↻</span>
+              </div>
+            </div>
           </div>
 
-          {/* Verso: Criativo do Anunciante / Parceiro */}
-          <div className="card-face card-back bg-[#FFFDF5] text-[#1E2C3E] shadow-lg border-2 border-amber-300 flex flex-col overflow-hidden">
-            <div className="px-3.5 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between text-[10px] font-extrabold text-amber-900">
-              <span>{selo}</span>
-              <span className="truncate max-w-[110px]">{marca}</span>
+          {/* Verso: Criativo vertical 3:4 + Título + Saiba mais + Bairro centralizado + ANÚNCIO discreto */}
+          <div className="card-face card-back bg-[#FFFDF5] text-[#1E2C3E] shadow-xl border-2 border-amber-200 px-3.5 py-3 flex flex-col justify-between overflow-hidden">
+            {/* Topo centralizado: Bairro */}
+            <div className="flex items-center justify-center min-h-[16px] text-[10px]">
+              <span className="inline-flex items-center gap-1 text-slate-600 font-semibold truncate">
+                <MapPin className="w-3 h-3 text-[#E04428] shrink-0" />
+                <span className="truncate">{bairroExemplo}</span>
+              </span>
             </div>
-            <div className="flex-1 flex flex-col items-center justify-center p-3 text-center">
-              {criativoUrl ? (
-                <img src={criativoUrl} alt="Prévia do criativo" className="w-full h-36 object-cover rounded-xl mb-2" />
-              ) : (
-                <img src="/logo-color.png" alt="Prévia" className="w-12 h-12 object-contain mb-2 opacity-80" />
-              )}
-              <div className="text-xs font-extrabold text-[#1E2C3E] leading-snug">
+
+            {/* Corpo central: Arte vertical 3:4 + chamada + botão CTA */}
+            <div className="flex-1 flex flex-col items-center justify-center gap-2 py-1.5 min-h-0">
+              <div className="w-full max-w-[174px] aspect-[3/4] rounded-xl overflow-hidden border border-amber-200/80 bg-white flex flex-col items-center justify-center shadow-xs shrink-0">
+                {criativoUrl ? (
+                  <img
+                    src={criativoUrl}
+                    alt={`Criativo ${marca}`}
+                    className="w-full h-full object-contain bg-white"
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-gradient-to-b from-amber-50/40 to-white">
+                    <ImageIcon className="w-7 h-7 text-slate-300 mb-1.5" />
+                    <div className="text-[10px] font-bold text-slate-500 leading-tight">
+                      Arte vertical 3:4
+                    </div>
+                    <div className="text-[9px] text-slate-400 mt-0.5">
+                      1080 × 1440 px
+                    </div>
+                    <div className="text-[9px] text-slate-400 mt-2 truncate max-w-full px-1">
+                      {marca}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="text-[11px] font-bold text-[#1E2C3E] leading-tight text-center line-clamp-2 px-1">
                 {anuncioTitulo || 'Título / chamada do seu anúncio'}
               </div>
+
               {ctaUrl && (
-                <span className="mt-2 inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#E04428] text-white text-[10px] font-bold">
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#E04428] text-white text-[10px] font-bold shadow-xs">
                   Saiba mais <ExternalLink className="w-2.5 h-2.5" />
                 </span>
               )}
             </div>
-            <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-200 text-[10px] text-slate-500 text-center">
-              Ponto fixo contratado • Artdoor
+
+            {/* Rodapé inferior direito: ANÚNCIO discreto sem negrito */}
+            <div className="flex items-center justify-end">
+              <span className="text-[9px] text-slate-400 font-normal uppercase tracking-[0.14em]">
+                {selo}
+              </span>
             </div>
           </div>
         </div>
       </div>
+
       <button
         type="button"
         onClick={() => setVirada((v) => !v)}
-        className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-[#1E2C3E] cursor-pointer"
+        className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 hover:border-[#1E2C3E] text-[11px] font-bold text-[#1E2C3E] cursor-pointer transition"
       >
         <RotateCw className="w-3 h-3 text-[#E04428]" />
         {virada ? 'Girar p/ frente (Obra)' : 'Girar p/ verso (Seu Anúncio)'}
