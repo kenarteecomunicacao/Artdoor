@@ -7,8 +7,9 @@ import { JWT_SECRET } from '../middleware/auth.js';
 import { consultarCnpjReceita, formatarCnpj, limparCnpj, validarCnpj } from '../utils/cnpj.js';
 import { salvarMidiaPermanente } from '../utils/storage.js';
 import {
-  calcularReservaCulturalPorCategoria,
-  sortearPontosProporcionaisPorCategoria,
+  calcularLimitesPorCategoria,
+  normalizarCategoria,
+  sortearPontosComLimitePorCategoria,
 } from '../utils/cotaCultural.js';
 
 export const parceirosPortalRouter = Router();
@@ -337,8 +338,8 @@ parceirosPortalRouter.get(
       getCfgNum('percentual_max_parceiros_cidade', 10),
     ]);
 
-    const reservaCultural = calcularReservaCulturalPorCategoria(pontosCidade, percentualMaxParceiros);
-    const limiteGlobalRodada = reservaCultural.totalApoioCultural;
+    const limites = calcularLimitesPorCategoria(pontosCidade, percentualMaxParceiros);
+    const limiteGlobalRodada = limites.totalApoioCultural;
 
     // Conta quantos pontos de parceiros (somando todos os parceiros da cidade) já estão ocupados em cada rodada
     const ocupacaoRows = await database.all(
@@ -374,7 +375,7 @@ parceirosPortalRouter.get(
         percentual_max_parceiros: percentualMaxParceiros,
         total_pontos_cidade: totalPontosCidade,
         limite_global_rodada: limiteGlobalRodada,
-        por_categoria: reservaCultural.porCategoria,
+        por_categoria: limites.porCategoria,
         ocupados_global_por_rodada: ocupadosGlobalPorRodada,
         cota_total: cotaTotal,
         pontos_alocados: pontosAlocados,
@@ -433,19 +434,26 @@ parceirosPortalRouter.post(
       "SELECT id, categoria FROM pontos WHERE cidade_id = ? AND ativo = ? AND lower(categoria) NOT LIKE '%teste alfa%'",
       [cidadeId, boolVal(true)]
     );
-    const reservaCultural = calcularReservaCulturalPorCategoria(pontosCidadeAll, percentualMaxParceiros);
-    const limiteGlobalRodada = reservaCultural.totalApoioCultural;
-    const ocupadosParceirosRodada = Number(
-      (
-        await database.get(
-          `SELECT COUNT(*) AS n
-           FROM reservas_pontos rp
-           JOIN pontos p ON p.id = rp.ponto_id
-           WHERE p.cidade_id = ? AND rp.rodada_id = ? AND rp.origem = 'parceiro'`,
-          [cidadeId, Number(rodada_id)]
-        )
-      )?.n || 0
+    const limites = calcularLimitesPorCategoria(pontosCidadeAll, percentualMaxParceiros);
+    const limiteGlobalRodada = limites.totalApoioCultural;
+
+    const ocupacaoParceirosCatRows = await database.all(
+      `SELECT p.categoria, COUNT(*) AS total
+       FROM reservas_pontos rp
+       JOIN pontos p ON p.id = rp.ponto_id
+       WHERE p.cidade_id = ? AND rp.rodada_id = ? AND rp.origem = 'parceiro'
+       GROUP BY p.categoria`,
+      [cidadeId, Number(rodada_id)]
     );
+
+    let ocupadosParceirosRodada = 0;
+    const ocupadosParceiroPorCat = new Map<string, number>();
+    for (const row of ocupacaoParceirosCatRows) {
+      const cat = normalizarCategoria(row.categoria);
+      const qtd = Number(row.total || 0);
+      ocupadosParceirosRodada += qtd;
+      ocupadosParceiroPorCat.set(cat, qtd);
+    }
 
     const saldoGlobalRodada = Math.max(0, limiteGlobalRodada - ocupadosParceirosRodada);
     if (saldoGlobalRodada <= 0) {
@@ -455,10 +463,16 @@ parceirosPortalRouter.post(
       return;
     }
 
+    const saldoApoioPorCat = new Map<string, number>();
+    for (const c of limites.porCategoria) {
+      const occ = ocupadosParceiroPorCat.get(c.categoria) || 0;
+      saldoApoioPorCat.set(c.categoria, Math.max(0, c.limite_apoio_cultural - occ));
+    }
+
     const qtdDesejada = Math.min(pontosPorPremio, saldoGlobalRodada);
 
-    // Busca pontos livres pertencentes exclusivamente à reserva proporcional de 10% por categoria para Apoio Cultural
-    const pontosLivresTodos = await database.all(
+    // Busca quaisquer pontos livres nesta rodada e sorteia respeitando o teto de 10% por categoria
+    const pontosLivres = await database.all(
       `SELECT p.id, p.descricao, p.categoria, p.bairro, p.latitude, p.longitude
        FROM pontos p
        WHERE p.cidade_id = ?
@@ -469,19 +483,15 @@ parceirosPortalRouter.post(
          )`,
       [cidadeId, boolVal(true), Number(rodada_id)]
     );
-    const pontosLivres = pontosLivresTodos.filter((p) => reservaCultural.culturalIds.has(Number(p.id)));
 
-    if (pontosLivres.length === 0) {
+    const sorteados = sortearPontosComLimitePorCategoria(pontosLivres, saldoApoioPorCat, qtdDesejada);
+
+    if (sorteados.length === 0) {
       res.status(409).json({
-        erro: 'Todos os pontos da reserva de Apoio Cultural (10% por categoria) já foram alocados nesta rodada.',
+        erro: 'Não há pontos livres dentro do limite de 10% por categoria nesta rodada.',
       });
       return;
     }
-
-    const sorteados = sortearPontosProporcionaisPorCategoria(
-      pontosLivres,
-      Math.min(qtdDesejada, pontosLivres.length)
-    );
     const sorteadosIds = sorteados.map((p) => Number(p.id));
     const tituloAnuncioFinal = String(anuncio_titulo || `${parceiro?.nome || 'Parceiro'} — ${nome}`).trim();
 

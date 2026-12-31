@@ -7,7 +7,7 @@ import { database, isPostgres, withTransaction } from '../database.js';
 import { JWT_SECRET } from '../middleware/auth.js';
 import { consultarCnpjReceita, formatarCnpj, limparCnpj, validarCnpj } from '../utils/cnpj.js';
 import { salvarMidiaPermanente } from '../utils/storage.js';
-import { calcularReservaCulturalPorCategoria } from '../utils/cotaCultural.js';
+import { calcularLimitesPorCategoria, normalizarCategoria } from '../utils/cotaCultural.js';
 
 export const anunciantesRouter = Router();
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
@@ -509,12 +509,16 @@ anunciantesRouter.get(
         ? [Number(mostraSelecionada.rodadas[0].id)]
         : [];
 
-    // Busca reservas existentes nessas rodadas (tanto de anunciantes quanto de parceiros!)
+    // Busca reservas existentes nessas rodadas (anunciantes e parceiros)
     const ocupadosMap = new Map<number, string>(); // ponto_id -> 'reservado' | 'indisponivel'
+    const ocupadosComercialPorRodadaCat = new Map<number, Map<string, number>>();
     if (rodadasAlvo.length > 0) {
       const ph = rodadasAlvo.map(() => '?').join(',');
       const reservas = await database.all(
-        `SELECT ponto_id, status FROM reservas_pontos WHERE rodada_id IN (${ph})`,
+        `SELECT rp.ponto_id, rp.rodada_id, rp.origem, rp.status, p.categoria
+         FROM reservas_pontos rp
+         JOIN pontos p ON p.id = rp.ponto_id
+         WHERE rp.rodada_id IN (${ph})`,
         rodadasAlvo
       );
       for (const r of reservas) {
@@ -522,6 +526,15 @@ anunciantesRouter.get(
         const st = r.status === 'reservado' ? 'reservado' : 'indisponivel';
         if (ocupadosMap.get(pid) !== 'indisponivel') {
           ocupadosMap.set(pid, st);
+        }
+        if (String(r.origem || '') === 'anunciante') {
+          const rid = Number(r.rodada_id);
+          const cat = normalizarCategoria(r.categoria);
+          if (!ocupadosComercialPorRodadaCat.has(rid)) {
+            ocupadosComercialPorRodadaCat.set(rid, new Map());
+          }
+          const m = ocupadosComercialPorRodadaCat.get(rid)!;
+          m.set(cat, (m.get(cat) || 0) + 1);
         }
       }
     }
@@ -542,18 +555,27 @@ anunciantesRouter.get(
       getCfgNum('percentual_max_parceiros_cidade', 10),
     ]);
 
-    // Reserva proporcional de 10% (configurável) de CADA categoria exclusivamente para Apoio Cultural
-    const reservaCultural = calcularReservaCulturalPorCategoria(pontos, percentualCultural);
+    // Cota dinâmica por categoria: anunciantes podem escolher QUAISQUER pontos livres até o limite de 90% da categoria
+    const limites = calcularLimitesPorCategoria(pontos, percentualCultural);
+    const saldoComercialPorCat = new Map<string, number>();
+    const ocupadosComercialPorCat = new Map<string, number>();
 
-    const disponiveisComercialPorCat = new Map<string, number>();
+    for (const c of limites.porCategoria) {
+      let maxOcupado = 0;
+      for (const rid of rodadasAlvo) {
+        const occ = ocupadosComercialPorRodadaCat.get(rid)?.get(c.categoria) || 0;
+        if (occ > maxOcupado) maxOcupado = occ;
+      }
+      ocupadosComercialPorCat.set(c.categoria, maxOcupado);
+      saldoComercialPorCat.set(c.categoria, Math.max(0, c.limite_comercial - maxOcupado));
+    }
+
     const pontosMapeados = pontos.map((p) => {
       const pid = Number(p.id);
-      const ehCultural = reservaCultural.culturalIds.has(pid);
-      const disp = ehCultural ? 'apoio_cultural' : ocupadosMap.get(pid) || 'disponivel';
-      if (disp === 'disponivel') {
-        const cat = String(p.categoria || 'Outros').trim() || 'Outros';
-        disponiveisComercialPorCat.set(cat, (disponiveisComercialPorCat.get(cat) || 0) + 1);
-      }
+      const cat = normalizarCategoria(p.categoria);
+      const ocupadoFisico = ocupadosMap.get(pid);
+      const saldoCat = saldoComercialPorCat.get(cat) ?? 0;
+      const disp = ocupadoFisico ? ocupadoFisico : saldoCat <= 0 ? 'cota_esgotada' : 'disponivel';
       return {
         id: pid,
         descricao: p.descricao,
@@ -567,13 +589,19 @@ anunciantesRouter.get(
       };
     });
 
-    const categorias = reservaCultural.porCategoria.map((c) => ({
-      categoria: c.categoria,
-      total: c.total,
-      apoio_cultural: c.apoio_cultural,
-      comercial_total: c.comercial_total,
-      comercial_disponivel: disponiveisComercialPorCat.get(c.categoria) || 0,
-    }));
+    const categorias = limites.porCategoria.map((c) => {
+      const ocupados = ocupadosComercialPorCat.get(c.categoria) || 0;
+      const saldo = saldoComercialPorCat.get(c.categoria) || 0;
+      return {
+        categoria: c.categoria,
+        total: c.total,
+        limite_apoio_cultural: c.limite_apoio_cultural,
+        limite_comercial: c.limite_comercial,
+        ocupados_comercial: ocupados,
+        saldo_comercial: saldo,
+        esgotada: saldo <= 0,
+      };
+    });
 
     res.json({
       cidades: cidades.map((c) => ({ ...c, id: Number(c.id) })),
@@ -591,8 +619,9 @@ anunciantesRouter.get(
       },
       reserva_cultural: {
         percentual_por_categoria: percentualCultural,
-        total_apoio_cultural: reservaCultural.totalApoioCultural,
-        total_comercial: reservaCultural.totalComercial,
+        percentual_max_comercial: Math.max(0, 100 - percentualCultural),
+        total_apoio_cultural: limites.totalApoioCultural,
+        total_comercial: limites.totalComercial,
       },
       categorias,
       pontos: pontosMapeados,
@@ -679,22 +708,6 @@ anunciantesRouter.post(
       return;
     }
 
-    // Valida que nenhum ponto selecionado pertence à reserva de 10% por categoria para Apoio Cultural
-    const percentualCultural = await getCfgNum('percentual_max_parceiros_cidade', 10);
-    const pontosCidade = await database.all(
-      `SELECT id, categoria FROM pontos
-       WHERE cidade_id = ? AND ativo = ? AND lower(categoria) NOT LIKE '%teste alfa%'`,
-      [Number(cidade_id), boolVal(true)]
-    );
-    const reservaCultural = calcularReservaCulturalPorCategoria(pontosCidade, percentualCultural);
-    const conflitosCulturais = pts.filter((id) => reservaCultural.culturalIds.has(id));
-    if (conflitosCulturais.length > 0) {
-      res.status(409).json({
-        erro: `${conflitosCulturais.length} ponto(s) selecionado(s) pertencem à reserva de ${percentualCultural}% por categoria destinada exclusivamente ao Apoio Cultural.`,
-      });
-      return;
-    }
-
     // Verifica concorrência (nenhum ponto pode já estar reservado/indisponível nessas rodadas)
     const phPts = pts.map(() => '?').join(',');
     const phRds = rds.map(() => '?').join(',');
@@ -707,6 +720,56 @@ anunciantesRouter.post(
         erro: `${conflitos.length} ponto(s) selecionado(s) já estão reservados ou ocupados em alguma das rodadas escolhidas.`,
       });
       return;
+    }
+
+    // Valida o teto dinâmico de 90% por categoria em cada rodada (garantindo os 10% livres para Apoio Cultural)
+    const percentualCultural = await getCfgNum('percentual_max_parceiros_cidade', 10);
+    const pontosCidade = await database.all(
+      `SELECT id, categoria FROM pontos
+       WHERE cidade_id = ? AND ativo = ? AND lower(categoria) NOT LIKE '%teste alfa%'`,
+      [Number(cidade_id), boolVal(true)]
+    );
+    const limites = calcularLimitesPorCategoria(pontosCidade, percentualCultural);
+    const catPorPontoId = new Map(pontosCidade.map((p) => [Number(p.id), normalizarCategoria(p.categoria)]));
+
+    const novosPorCat = new Map<string, number>();
+    for (const pid of pts) {
+      const cat = catPorPontoId.get(pid);
+      if (cat) novosPorCat.set(cat, (novosPorCat.get(cat) || 0) + 1);
+    }
+
+    const reservasComerciaisExist = await database.all(
+      `SELECT rp.rodada_id, p.categoria, COUNT(*) AS total
+       FROM reservas_pontos rp
+       JOIN pontos p ON p.id = rp.ponto_id
+       WHERE rp.rodada_id IN (${phRds}) AND rp.origem = 'anunciante' AND p.cidade_id = ?
+       GROUP BY rp.rodada_id, p.categoria`,
+      [...rds, Number(cidade_id)]
+    );
+
+    const maxOcupadoPorCat = new Map<string, number>();
+    for (const row of reservasComerciaisExist) {
+      const cat = normalizarCategoria(row.categoria);
+      const qtd = Number(row.total || 0);
+      if (qtd > (maxOcupadoPorCat.get(cat) || 0)) {
+        maxOcupadoPorCat.set(cat, qtd);
+      }
+    }
+
+    for (const [cat, qtdNova] of novosPorCat.entries()) {
+      const info = limites.mapa.get(cat);
+      if (!info) continue;
+      const jaOcupado = maxOcupadoPorCat.get(cat) || 0;
+      const saldoRestante = Math.max(0, info.limite_comercial - jaOcupado);
+      if (qtdNova > saldoRestante) {
+        res.status(409).json({
+          erro:
+            saldoRestante <= 0
+              ? `Não há mais pontos disponíveis nessa área ("${cat}").`
+              : `Não há mais pontos disponíveis nessa área ("${cat}"): você selecionou ${qtdNova}, mas restam apenas ${saldoRestante} ponto(s) dentro do limite de ${100 - percentualCultural}% da categoria.`,
+        });
+        return;
+      }
     }
 
     const ehMostraCompleta = tipo_periodo === 'mostra_completa';

@@ -7,18 +7,20 @@ export interface PontoDisponivel {
   categoria: string;
   latitude: number;
   longitude: number;
-  disponibilidade: 'disponivel' | 'reservado' | 'indisponivel' | 'apoio_cultural';
+  disponibilidade: 'disponivel' | 'reservado' | 'indisponivel' | 'cota_esgotada';
 }
 
 interface SelectPointsMapProps {
   pontos: PontoDisponivel[];
   selecionados: number[];
+  categoriasEsgotadas?: Set<string>;
   onTogglePonto: (id: number) => void;
 }
 
 export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
   pontos,
   selecionados,
+  categoriasEsgotadas,
   onTogglePonto,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -60,12 +62,17 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
     for (const p of pontos) {
       if (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) continue;
       const selecionado = selSet.has(p.id);
+      const esgotadoNaArea =
+        !selecionado &&
+        (p.disponibilidade === 'cota_esgotada' ||
+          (p.disponibilidade === 'disponivel' && Boolean(categoriasEsgotadas?.has(p.categoria))));
+
       const cor = selecionado
         ? '#0088CC'
+        : esgotadoNaArea
+        ? '#94A3B8'
         : p.disponibilidade === 'disponivel'
         ? '#10B981'
-        : p.disponibilidade === 'apoio_cultural'
-        ? '#8B5CF6'
         : p.disponibilidade === 'reservado'
         ? '#F59E0B'
         : '#EF4444';
@@ -76,15 +83,15 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
         color: selecionado ? '#1E2C3E' : '#ffffff',
         weight: selecionado ? 2 : 1,
         fillColor: cor,
-        fillOpacity: p.disponibilidade === 'disponivel' || selecionado ? 0.92 : 0.72,
+        fillOpacity: selecionado || (p.disponibilidade === 'disponivel' && !esgotadoNaArea) ? 0.92 : 0.65,
       });
 
       const statusLabel = selecionado
-        ? 'SELECIONADO ✓'
+        ? 'SELECIONADO ✓ (clique p/ remover)'
+        : esgotadoNaArea
+        ? 'Não há mais pontos disponíveis nessa área'
         : p.disponibilidade === 'disponivel'
         ? 'Disponível (clique p/ selecionar)'
-        : p.disponibilidade === 'apoio_cultural'
-        ? 'Reservado p/ Apoio Cultural (10% da categoria)'
         : p.disponibilidade === 'reservado'
         ? 'Reservado (aguardando pagamento)'
         : 'Indisponível neste período';
@@ -98,7 +105,7 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
         { direction: 'top' }
       );
 
-      if (p.disponibilidade === 'disponivel') {
+      if (selecionado || p.disponibilidade === 'disponivel' || p.disponibilidade === 'cota_esgotada') {
         marker.on('click', () => onTogglePonto(p.id));
       }
 
@@ -120,7 +127,7 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
         { padding: [20, 20], maxZoom: 14 }
       );
     }
-  }, [pontos, selecionados, onTogglePonto]);
+  }, [pontos, selecionados, categoriasEsgotadas, onTogglePonto]);
 
   return <div ref={ref} className="w-full h-[420px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100" />;
 };

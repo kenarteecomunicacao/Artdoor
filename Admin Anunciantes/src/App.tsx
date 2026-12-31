@@ -304,16 +304,94 @@ export const App: React.FC = () => {
     return lista.filter((p) => p.categoria === categoriaFiltro);
   }, [mapaDados, categoriaFiltro]);
 
-  const togglePonto = useCallback((id: number) => {
-    setPontosSel((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  }, []);
+  const pontosPorId = useMemo(() => {
+    const m = new Map<number, PontoDisponivel>();
+    for (const p of (mapaDados?.pontos || []) as PontoDisponivel[]) m.set(p.id, p);
+    return m;
+  }, [mapaDados]);
+
+  const saldoBasePorCat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of mapaDados?.categorias || []) {
+      m.set(c.categoria, Number(c.saldo_comercial ?? c.limite_comercial ?? c.total ?? 0));
+    }
+    return m;
+  }, [mapaDados]);
+
+  const selecionadosPorCat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const id of pontosSel) {
+      const p = pontosPorId.get(id);
+      if (!p) continue;
+      m.set(p.categoria, (m.get(p.categoria) || 0) + 1);
+    }
+    return m;
+  }, [pontosSel, pontosPorId]);
+
+  const categoriasEsgotadas = useMemo(() => {
+    const s = new Set<string>();
+    for (const [cat, saldoBase] of saldoBasePorCat.entries()) {
+      const selCat = selecionadosPorCat.get(cat) || 0;
+      if (saldoBase - selCat <= 0) s.add(cat);
+    }
+    return s;
+  }, [saldoBasePorCat, selecionadosPorCat]);
+
+  const togglePonto = useCallback(
+    (id: number) => {
+      const ponto = pontosPorId.get(id);
+      if (!ponto) return;
+      setPontosSel((prev) => {
+        if (prev.includes(id)) {
+          setErro('');
+          return prev.filter((x) => x !== id);
+        }
+        if (ponto.disponibilidade !== 'disponivel') {
+          if (ponto.disponibilidade === 'cota_esgotada') {
+            setErro('Não há mais pontos disponíveis nessa área.');
+          }
+          return prev;
+        }
+        const saldoBase = saldoBasePorCat.get(ponto.categoria) ?? 0;
+        const jaSelNaCat = prev.reduce((acc, pid) => {
+          const item = pontosPorId.get(pid);
+          return acc + (item?.categoria === ponto.categoria ? 1 : 0);
+        }, 0);
+        if (jaSelNaCat >= saldoBase) {
+          setErro('Não há mais pontos disponíveis nessa área.');
+          return prev;
+        }
+        setErro('');
+        return [...prev, id];
+      });
+    },
+    [pontosPorId, saldoBasePorCat]
+  );
 
   function selecionarLote(qtd: number) {
-    const livres = pontosFiltrados
-      .filter((p) => p.disponibilidade === 'disponivel' && !pontosSel.includes(p.id))
-      .slice(0, qtd)
-      .map((p) => p.id);
-    setPontosSel((prev) => [...prev, ...livres]);
+    const selSet = new Set(pontosSel);
+    const saldoRestanteTemp = new Map<string, number>();
+    for (const [cat, base] of saldoBasePorCat.entries()) {
+      saldoRestanteTemp.set(cat, Math.max(0, base - (selecionadosPorCat.get(cat) || 0)));
+    }
+
+    const adicionados: number[] = [];
+    for (const p of pontosFiltrados) {
+      if (adicionados.length >= qtd) break;
+      if (p.disponibilidade !== 'disponivel' || selSet.has(p.id)) continue;
+      const rem = saldoRestanteTemp.get(p.categoria) ?? 0;
+      if (rem <= 0) continue;
+      adicionados.push(p.id);
+      selSet.add(p.id);
+      saldoRestanteTemp.set(p.categoria, rem - 1);
+    }
+
+    if (adicionados.length === 0) {
+      setErro('Não há mais pontos disponíveis nessa área.');
+      return;
+    }
+    setErro('');
+    setPontosSel((prev) => [...prev, ...adicionados]);
   }
 
   function trocarMostra(novaMostra: any) {
@@ -977,28 +1055,30 @@ export const App: React.FC = () => {
                     <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#0088CC]" /> Selecionado ({pontosSel.length})</span>
                     <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Reservado</span>
                     <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500" /> Indisponível</span>
-                    <span
-                      className="inline-flex items-center gap-1.5 text-violet-800 font-semibold"
-                      title="10% de cada categoria é reservado proporcionalmente para Apoio Cultural e Parceiros"
-                    >
-                      <span className="w-2.5 h-2.5 rounded-full bg-violet-500" /> Apoio Cultural ({mapaDados.reserva_cultural?.percentual_por_categoria ?? 10}%/cat.)
-                    </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <select
                       value={categoriaFiltro}
-                      onChange={(e) => setCategoriaFiltro(e.target.value)}
+                      onChange={(e) => {
+                        setCategoriaFiltro(e.target.value);
+                        setErro('');
+                      }}
                       className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
                     >
-                      <option value="TODAS">
-                        Todas as categorias ({mapaDados.reserva_cultural?.total_comercial ?? (mapaDados.pontos || []).length} com.)
-                      </option>
-                      {(mapaDados.categorias || []).map((c: any) => (
-                        <option key={c.categoria} value={c.categoria}>
-                          {c.categoria} — {c.comercial_disponivel ?? c.comercial_total ?? c.total} com. • {c.apoio_cultural ?? 0} cultural
-                        </option>
-                      ))}
+                      <option value="TODAS">Todas as categorias</option>
+                      {(mapaDados.categorias || []).map((c: any) => {
+                        const rem = Math.max(
+                          0,
+                          Number(c.saldo_comercial ?? c.limite_comercial ?? c.total) -
+                            (selecionadosPorCat.get(c.categoria) || 0)
+                        );
+                        return (
+                          <option key={c.categoria} value={c.categoria}>
+                            {c.categoria} — {rem > 0 ? `${rem} disponíveis` : 'esgotada'}
+                          </option>
+                        );
+                      })}
                     </select>
                     <button
                       type="button"
@@ -1010,7 +1090,10 @@ export const App: React.FC = () => {
                     {pontosSel.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => setPontosSel([])}
+                        onClick={() => {
+                          setPontosSel([]);
+                          setErro('');
+                        }}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 font-bold cursor-pointer"
                       >
                         Limpar
@@ -1019,36 +1102,42 @@ export const App: React.FC = () => {
                   </div>
                 </div>
 
-                {mapaDados.reserva_cultural && (
-                  <div className="rounded-xl bg-violet-50 border border-violet-200 px-3.5 py-2 text-[11px] text-violet-900 flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      <strong>Reserva Cultural proporcional:</strong>{' '}
-                      {mapaDados.reserva_cultural.percentual_por_categoria}% de <strong>cada categoria</strong> é reservado
-                      para Apoio Cultural / Parceiros.
-                    </span>
-                    {(() => {
-                      const catAtual =
-                        categoriaFiltro !== 'TODAS'
-                          ? (mapaDados.categorias || []).find((c: any) => c.categoria === categoriaFiltro)
-                          : null;
-                      if (catAtual) {
-                        return (
-                          <span className="font-bold">
-                            Nesta categoria: {catAtual.comercial_total} comerciais • {catAtual.apoio_cultural} apoio cultural
-                          </span>
-                        );
-                      }
+                {categoriaFiltro !== 'TODAS' &&
+                  (() => {
+                    const catAtual = (mapaDados.categorias || []).find((c: any) => c.categoria === categoriaFiltro);
+                    if (!catAtual) return null;
+                    const rem = Math.max(
+                      0,
+                      Number(catAtual.saldo_comercial ?? catAtual.limite_comercial ?? 0) -
+                        (selecionadosPorCat.get(catAtual.categoria) || 0)
+                    );
+                    if (rem <= 0) {
                       return (
-                        <span className="font-bold">
-                          Cidade: {mapaDados.reserva_cultural.total_comercial} comerciais •{' '}
-                          {mapaDados.reserva_cultural.total_apoio_cultural} apoio cultural
-                        </span>
+                        <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs font-bold text-amber-900 flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>Não há mais pontos disponíveis nessa área.</span>
+                        </div>
                       );
-                    })()}
-                  </div>
-                )}
+                    }
+                    return (
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          Você pode escolher <strong>quaisquer pontos livres</strong> desta categoria até o limite comercial (
+                          {mapaDados.reserva_cultural?.percentual_max_comercial ?? 90}%).
+                        </span>
+                        <span className="font-bold text-[#1E2C3E]">
+                          Restam {rem} de {catAtual.limite_comercial} pontos disponíveis nessa área
+                        </span>
+                      </div>
+                    );
+                  })()}
 
-                <SelectPointsMap pontos={pontosFiltrados} selecionados={pontosSel} onTogglePonto={togglePonto} />
+                <SelectPointsMap
+                  pontos={pontosFiltrados}
+                  selecionados={pontosSel}
+                  categoriasEsgotadas={categoriasEsgotadas}
+                  onTogglePonto={togglePonto}
+                />
               </div>
             </div>
 

@@ -3,74 +3,68 @@ export interface PontoBaseCategoria {
   categoria?: string | null;
 }
 
-export interface ResumoCategoriaCota {
+export interface LimiteCategoriaCota {
   categoria: string;
   total: number;
-  apoio_cultural: number;
-  comercial_total: number;
+  limite_apoio_cultural: number;
+  limite_comercial: number;
 }
 
-export interface ResultadoReservaCultural {
-  culturalIds: Set<number>;
-  porCategoria: ResumoCategoriaCota[];
+export interface ResultadoLimitesPorCategoria {
+  mapa: Map<string, LimiteCategoriaCota>;
+  porCategoria: LimiteCategoriaCota[];
   totalApoioCultural: number;
   totalComercial: number;
 }
 
+export function normalizarCategoria(cat?: string | null): string {
+  return String(cat || 'Outros').trim() || 'Outros';
+}
+
 /**
- * Reserva exatamente `percentualCultural`% (padrão: 10%) de CADA categoria de pontos
- * de forma proporcional e geograficamente distribuída para Apoio Cultural / Parceiros.
+ * Calcula dinamicamente os limites de 90% comercial / 10% apoio cultural (configurável)
+ * para CADA categoria, sem pré-travar nenhum ponto específico.
  *
- * - Determinístico (baseado na ordem fixa por `id` dentro de cada categoria):
- *   o mesmo conjunto é respeitado tanto no Admin Anunciantes (bloqueado para venda comercial)
- *   quanto no Admin Parceiros (pool exclusivo de sorteio de permuta cultural).
+ * - Anunciantes podem escolher QUAISQUER pontos livres de uma categoria até atingir o limite comercial (90%).
+ * - Parceiros culturais sorteiam entre QUAISQUER pontos livres de cada categoria até atingir o limite cultural (10%).
+ * - Como 90% + 10% = 100%, sempre sobram os 10% livres garantidos em cada categoria para Apoio Cultural.
  */
-export function calcularReservaCulturalPorCategoria<T extends PontoBaseCategoria>(
+export function calcularLimitesPorCategoria<T extends PontoBaseCategoria>(
   pontos: T[],
   percentualCultural = 10
-): ResultadoReservaCultural {
+): ResultadoLimitesPorCategoria {
   const pct = Math.max(0, Math.min(100, Number(percentualCultural) || 0));
-  const grupos = new Map<string, T[]>();
+  const contagens = new Map<string, number>();
 
   for (const p of pontos) {
-    const cat = String(p.categoria || 'Outros').trim() || 'Outros';
-    if (!grupos.has(cat)) grupos.set(cat, []);
-    grupos.get(cat)!.push(p);
+    const cat = normalizarCategoria(p.categoria);
+    contagens.set(cat, (contagens.get(cat) || 0) + 1);
   }
 
-  const culturalIds = new Set<number>();
-  const porCategoria: ResumoCategoriaCota[] = [];
+  const mapa = new Map<string, LimiteCategoriaCota>();
+  const porCategoria: LimiteCategoriaCota[] = [];
   let totalApoioCultural = 0;
   let totalComercial = 0;
 
-  for (const [categoria, lista] of grupos.entries()) {
-    const ordenada = [...lista].sort((a, b) => Number(a.id) - Number(b.id));
-    const total = ordenada.length;
-    const apoio = pct <= 0 ? 0 : Math.min(total, Math.max(1, Math.round((total * pct) / 100)));
-
-    // Seleciona índices uniformemente espaçados dentro da categoria (espalha geograficamente pela cidade)
-    if (apoio > 0) {
-      for (let i = 0; i < apoio; i++) {
-        const idx = Math.min(total - 1, Math.floor(((i + 0.5) * total) / apoio));
-        culturalIds.add(Number(ordenada[idx].id));
-      }
-    }
-
-    const comercial = Math.max(0, total - apoio);
-    totalApoioCultural += apoio;
-    totalComercial += comercial;
-    porCategoria.push({
+  for (const [categoria, total] of contagens.entries()) {
+    const limiteApoio = pct <= 0 ? 0 : Math.min(total, Math.max(1, Math.round((total * pct) / 100)));
+    const limiteComercial = Math.max(0, total - limiteApoio);
+    const info: LimiteCategoriaCota = {
       categoria,
       total,
-      apoio_cultural: apoio,
-      comercial_total: comercial,
-    });
+      limite_apoio_cultural: limiteApoio,
+      limite_comercial: limiteComercial,
+    };
+    mapa.set(categoria, info);
+    porCategoria.push(info);
+    totalApoioCultural += limiteApoio;
+    totalComercial += limiteComercial;
   }
 
   porCategoria.sort((a, b) => b.total - a.total);
 
   return {
-    culturalIds,
+    mapa,
     porCategoria,
     totalApoioCultural,
     totalComercial,
@@ -87,34 +81,42 @@ function embaralhar<T>(arr: T[]): T[] {
 }
 
 /**
- * Sorteia `qtdDesejada` pontos livres do pool de Apoio Cultural de forma balanceada
- * entre as categorias disponíveis (round-robin embaralhado por categoria).
+ * Sorteia `qtdDesejada` pontos livres para Parceiros Culturais distribuindo de forma
+ * balanceada entre as categorias e respeitando rigorosamente o saldo restante de 10% em cada categoria.
  */
-export function sortearPontosProporcionaisPorCategoria<T extends PontoBaseCategoria>(
-  pontosLivresCulturais: T[],
+export function sortearPontosComLimitePorCategoria<T extends PontoBaseCategoria>(
+  pontosLivres: T[],
+  saldoApoioPorCategoria: Map<string, number>,
   qtdDesejada: number
 ): T[] {
-  if (qtdDesejada <= 0 || pontosLivresCulturais.length === 0) return [];
-  if (pontosLivresCulturais.length <= qtdDesejada) return embaralhar(pontosLivresCulturais);
+  if (qtdDesejada <= 0 || pontosLivres.length === 0) return [];
 
   const porCat = new Map<string, T[]>();
-  for (const p of pontosLivresCulturais) {
-    const cat = String(p.categoria || 'Outros').trim() || 'Outros';
+  for (const p of pontosLivres) {
+    const cat = normalizarCategoria(p.categoria);
+    if ((saldoApoioPorCategoria.get(cat) || 0) <= 0) continue;
     if (!porCat.has(cat)) porCat.set(cat, []);
     porCat.get(cat)!.push(p);
   }
 
-  const filas = embaralhar(Array.from(porCat.values()).map((lista) => embaralhar(lista)));
-  const escolhidos: T[] = [];
+  const saldoRestante = new Map(saldoApoioPorCategoria);
+  const filas = embaralhar(
+    Array.from(porCat.entries()).map(([cat, lista]) => ({ cat, lista: embaralhar(lista) }))
+  );
 
+  const escolhidos: T[] = [];
   let houveAvanco = true;
+
   while (escolhidos.length < qtdDesejada && houveAvanco) {
     houveAvanco = false;
     for (const fila of filas) {
       if (escolhidos.length >= qtdDesejada) break;
-      const item = fila.pop();
+      const saldoCat = saldoRestante.get(fila.cat) || 0;
+      if (saldoCat <= 0 || fila.lista.length === 0) continue;
+      const item = fila.lista.pop();
       if (item) {
         escolhidos.push(item);
+        saldoRestante.set(fila.cat, saldoCat - 1);
         houveAvanco = true;
       }
     }
