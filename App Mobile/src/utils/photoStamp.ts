@@ -145,11 +145,11 @@ export async function carimbarFotoPremioWeb(
     ctx.fillStyle = '#F7C631';
     ctx.fillText(opts.hashtag, padX, height - Math.round(barH * 0.38));
 
-    // Link rastreável quase transparente (marca d'água discreta)
+    // Link rastreável quase transparente (marca d'água bem discreta — 26% opacidade)
     const linkVisivel = opts.linkCurto.replace(/^https?:\/\//i, '');
-    ctx.shadowBlur = 2;
-    ctx.font = `400 ${fontLink}px system-ui, -apple-system, sans-serif`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.shadowBlur = 1;
+    ctx.font = `300 ${fontLink}px system-ui, -apple-system, sans-serif`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
     ctx.fillText(linkVisivel, padX, height - Math.round(barH * 0.12));
     ctx.restore();
 

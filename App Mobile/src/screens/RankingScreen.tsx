@@ -558,7 +558,7 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
             <View style={styles.fotoModalBox}>
               <View style={styles.fotoModalHeader}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.fotoModalTitle}>Foto com seu Prêmio</Text>
+                  <Text style={styles.fotoModalTitle}>Foto com seu Prêmio (v1.4)</Text>
                   <Text style={styles.fotoModalSub}>
                     {fotoModalResgate?.premio_nome} • +{dados?.pontos_foto_premio ?? 30} pts após aprovação
                   </Text>
