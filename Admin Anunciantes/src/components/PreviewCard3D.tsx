@@ -96,9 +96,16 @@ export const PreviewCard3D: React.FC<PreviewCard3DProps> = ({
               ) : null}
 
               {ctaUrl && (
-                <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#E04428] text-white text-[10px] font-bold shadow-xs">
+                <a
+                  href={/^https?:\/\//i.test(ctaUrl.trim()) ? ctaUrl.trim() : `https://${ctaUrl.trim()}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  title={`Testar link: ${ctaUrl.trim()}`}
+                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#E04428] hover:bg-[#C8381E] text-white text-[10px] font-bold shadow-xs transition cursor-pointer"
+                >
                   Saiba mais <ExternalLink className="w-2.5 h-2.5" />
-                </span>
+                </a>
               )}
             </div>
 
