@@ -41,6 +41,22 @@ function formatarDataCurta(iso?: string): string {
   return `${parts[2]}/${parts[1]}`;
 }
 
+function lerDimensoesImagem(file: File): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Não foi possível ler as dimensões da imagem. Verifique se o arquivo é válido.'));
+    };
+    img.src = url;
+  });
+}
+
 export const App: React.FC = () => {
   const [parceiro, setParceiro] = useState<any>(null);
   const [checando, setChecando] = useState(true);
@@ -99,6 +115,54 @@ export const App: React.FC = () => {
 
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
+  const [criativoErro, setCriativoErro] = useState('');
+  const [criativoMeta, setCriativoMeta] = useState<{
+    formato: string;
+    width: number;
+    height: number;
+    mb: string;
+    avisoProporcao?: string;
+  } | null>(null);
+
+  async function handleUploadArteParceiro(file: File) {
+    setCriativoErro('');
+    const tiposPermitidos = ['image/png', 'image/webp', 'image/jpeg', 'image/jpg'];
+    if (!tiposPermitidos.includes(file.type.toLowerCase())) {
+      setCriativoErro('Formato inválido. Envie apenas PNG, WEBP ou JPG.');
+      return;
+    }
+    const maxBytes = 2 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setCriativoErro(`Arquivo muito grande (${(file.size / 1024 / 1024).toFixed(2)} MB). O limite máximo é 2 MB.`);
+      return;
+    }
+    try {
+      const { width, height } = await lerDimensoesImagem(file);
+      if (width < 750 || height < 1000) {
+        setCriativoErro(
+          `Resolução abaixo do mínimo (${width} × ${height} px). O mínimo exigido é 750 × 1000 px (recomendado: 1080 × 1440 px).`
+        );
+        return;
+      }
+      const ratio = width / height;
+      const avisoProporcao =
+        Math.abs(ratio - 0.75) > 0.12
+          ? `Proporção detectada (${width}×${height}) difere do padrão vertical 3:4 — poderá exibir margens extras nas bordas da carta.`
+          : undefined;
+
+      const res = await uploadArte(file);
+      setNovoPremio((prev) => ({ ...prev, criativo_url: res.url }));
+      setCriativoMeta({
+        formato: file.type.replace('image/', '').toUpperCase(),
+        width,
+        height,
+        mb: (file.size / 1024 / 1024).toFixed(2),
+        avisoProporcao,
+      });
+    } catch (err: any) {
+      setCriativoErro(err.message || 'Falha ao validar e enviar a arte.');
+    }
+  }
 
   useEffect(() => {
     async function boot() {
@@ -873,35 +937,55 @@ export const App: React.FC = () => {
                     />
                   </div>
 
-                  <div className="rounded-xl bg-blue-50/70 border border-blue-200 p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
-                    <Info className="w-4 h-4 text-[#0088CC] shrink-0 mt-0.5" />
-                    <span>
-                      <strong>Especificações do criativo:</strong> PNG, WEBP ou JPG • Proporção vertical 3:4 (recomendado
-                      1080 × 1440 px) • Máximo 2 MB.
-                    </span>
+                  {/* Guia técnico detalhado de especificações do criativo (idêntico ao Admin Anunciantes) */}
+                  <div className="rounded-xl bg-blue-50/70 border border-blue-200 p-3 text-[11px] text-slate-700 space-y-1">
+                    <div className="font-extrabold text-[#1E2C3E] flex items-center gap-1.5">
+                      <Info className="w-3.5 h-3.5 text-[#0088CC]" /> Especificações técnicas do criativo
+                    </div>
+                    <ul className="space-y-0.5 pl-4 list-disc text-slate-600">
+                      <li><strong>Formatos aceitos:</strong> PNG, WEBP ou JPG (modo RGB)</li>
+                      <li><strong>Resolução vertical (3:4):</strong> recomendado <strong>1080 × 1440 px</strong> (mín. 750 × 1000 px)</li>
+                      <li><strong>Peso máximo:</strong> até <strong>2 MB</strong></li>
+                      <li><strong>Margem de segurança:</strong> manter textos/logos a 60 px das bordas</li>
+                    </ul>
                   </div>
 
-                  <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl py-2.5 px-4 text-xs font-bold text-[#0088CC] hover:border-[#0088CC] cursor-pointer">
+                  <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl py-3 px-4 text-xs font-bold text-[#0088CC] hover:border-[#0088CC] cursor-pointer">
                     <Upload className="w-4 h-4" />
                     <span>
-                      {novoPremio.criativo_url ? 'Arte enviada ✓ (clique para trocar)' : 'Enviar Arte do Parceiro (opcional)'}
+                      {novoPremio.criativo_url
+                        ? 'Arte validada ✓ (clique para trocar)'
+                        : 'Enviar Arte do Parceiro (PNG, WEBP ou JPG • máx. 2 MB)'}
                     </span>
                     <input
                       type="file"
                       accept="image/png,image/webp,image/jpeg"
                       className="hidden"
-                      onChange={async (e) => {
+                      onChange={(e) => {
                         const f = e.target.files?.[0];
-                        if (!f) return;
-                        try {
-                          const res = await uploadArte(f);
-                          setNovoPremio((prev) => ({ ...prev, criativo_url: res.url }));
-                        } catch (err: any) {
-                          setErro(err.message);
-                        }
+                        if (f) handleUploadArteParceiro(f);
+                        e.target.value = '';
                       }}
                     />
                   </label>
+
+                  {criativoErro && (
+                    <div className="text-xs text-[#E04428] bg-red-50 border border-red-200 rounded-xl p-2.5 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" /> {criativoErro}
+                    </div>
+                  )}
+
+                  {criativoMeta && (
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 text-[11px] text-emerald-900 space-y-1">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        Arte aprovada na validação técnica: {criativoMeta.formato} • {criativoMeta.width} × {criativoMeta.height} px • {criativoMeta.mb} MB
+                      </div>
+                      {criativoMeta.avisoProporcao && (
+                        <div className="text-amber-800 font-semibold">{criativoMeta.avisoProporcao}</div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <button
@@ -923,7 +1007,9 @@ export const App: React.FC = () => {
                   <PreviewCard3D
                     anuncioTitulo={novoPremio.anuncio_titulo || novoPremio.nome || 'Seu anúncio cultural'}
                     criativoUrl={novoPremio.criativo_url}
+                    ctaUrl={novoPremio.cta_url}
                     marca={resumo.parceiro?.nome || parceiro.nome}
+                    selo="APOIO CULTURAL"
                   />
                 </div>
 

@@ -427,7 +427,7 @@ export const App: React.FC = () => {
       const ratio = width / height;
       const avisoProporcao =
         Math.abs(ratio - 0.75) > 0.12
-          ? `Proporção detectada (${width}×${height}) difere do padrão vertical 3:4 — poderá sofrer corte nas bordas da carta.`
+          ? `Proporção detectada (${width}×${height}) difere do padrão vertical 3:4 — poderá exibir margens extras nas bordas da carta.`
           : undefined;
 
       const res = await uploadCriativo(file);
