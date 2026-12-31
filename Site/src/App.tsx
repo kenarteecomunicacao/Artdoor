@@ -489,9 +489,17 @@ export const App: React.FC = () => {
                   className="text-left bg-white rounded-2xl border border-slate-200 hover:border-[#0088CC] shadow-xs hover:shadow-md transition p-5 flex flex-col justify-between cursor-pointer"
                 >
                   <div>
-                    <div className="w-14 h-14 rounded-2xl bg-[#1E2C3E] text-[#F7C631] flex items-center justify-center font-black text-xl mb-4">
-                      {String(a.nome_artistico || 'A').slice(0, 2).toUpperCase()}
-                    </div>
+                    {a.foto_url ? (
+                      <img
+                        src={apiUrl(a.foto_url)}
+                        alt={a.nome_artistico}
+                        className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shadow-xs mb-4 bg-slate-100"
+                      />
+                    ) : (
+                      <div className="w-16 h-16 rounded-2xl bg-[#1E2C3E] text-[#F7C631] flex items-center justify-center font-black text-xl mb-4">
+                        {String(a.nome_artistico || 'A').slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
                     <h3 className="font-extrabold text-lg text-[#1E2C3E]">{a.nome_artistico}</h3>
                     <div className="flex flex-wrap gap-1.5 mt-1.5">
                       <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#0088CC] text-[11px] font-bold">
@@ -662,13 +670,26 @@ export const App: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-xl font-black text-[#1E2C3E]">{artistaModal.nome_artistico}</h3>
-                <p className="text-xs text-slate-500">
-                  {artistaModal.nome_completo} • {artistaModal.linguagem_nome}
-                </p>
+              <div className="flex items-center gap-3.5 min-w-0">
+                {artistaModal.foto_url ? (
+                  <img
+                    src={apiUrl(artistaModal.foto_url)}
+                    alt={artistaModal.nome_artistico}
+                    className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shadow-xs shrink-0 bg-slate-100"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-[#1E2C3E] text-[#F7C631] flex items-center justify-center font-black text-xl shrink-0">
+                    {String(artistaModal.nome_artistico || 'A').slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-xl font-black text-[#1E2C3E]">{artistaModal.nome_artistico}</h3>
+                  <p className="text-xs text-slate-500">
+                    {artistaModal.nome_completo} • {artistaModal.linguagem_nome}
+                  </p>
+                </div>
               </div>
-              <button onClick={() => setArtistaModal(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button onClick={() => setArtistaModal(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0">
                 <X className="w-5 h-5" />
               </button>
             </div>
