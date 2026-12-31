@@ -1753,11 +1753,21 @@ app.post(
     const agoraIso = new Date().toISOString();
 
     if (acao === 'recusar') {
+      const motivoFinal = String(motivo_recusa || 'Foto não atende às diretrizes da campanha ou LGPD.').trim();
       await database.run(
         `UPDATE fotos_premios SET status = 'recusada', motivo_recusa = ?, avaliado_em = ? WHERE id = ?`,
-        [String(motivo_recusa || 'Foto não atende às diretrizes da campanha ou LGPD.').trim(), agoraIso, id]
+        [motivoFinal, agoraIso, id]
       );
-      res.json({ ok: true, status: 'recusada' });
+      await database.run(
+        `INSERT INTO logs_sistema (canal, titulo, destinatario, mensagem, status)
+         VALUES ('PUSH', ?, ?, ?, 'Enfileirado (app/web)')`,
+        [
+          'Ajuste na foto do prêmio (Artdoor)',
+          foto.jogador_email,
+          `Sua foto do prêmio "${foto.premio_nome}" não foi aprovada: ${motivoFinal} Você pode enviar uma nova foto pelo App.`,
+        ]
+      );
+      res.json({ ok: true, status: 'recusada', motivo_recusa: motivoFinal });
       return;
     }
 

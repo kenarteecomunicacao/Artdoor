@@ -152,6 +152,57 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
     }
   }
 
+  async function compartilharFotoEnviada(voucher: any) {
+    const fp = voucher?.foto_premio;
+    if (!fp) return;
+    const hashtag = fp.hashtag || dados?.hashtag_cidade || '#artdoorsalvador';
+    const link = fp.link_rastreavel || `${(dados?.site_base_url || 'https://artdoor-site.onrender.com').replace(/\/+$/, '')}/p/${fp.codigo_link}`;
+    const texto = `Ganhei "${voucher.premio_nome}" jogando Artdoor! ${hashtag} ${link}`;
+
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
+      const navAny = navigator as any;
+      if (fp.foto_url && typeof navAny.share === 'function') {
+        try {
+          const resp = await fetch(fp.foto_url);
+          const blob = await resp.blob();
+          const arquivo = new File([blob], `artdoor-${fp.codigo_link}.jpg`, { type: blob.type || 'image/jpeg' });
+          if (!navAny.canShare || navAny.canShare({ files: [arquivo] })) {
+            await navAny.share({ files: [arquivo], title: `Artdoor • ${hashtag}`, text: texto });
+            setMsg('Compartilhamento aberto! Você também pode tocar em "Salvar Imagem" no menu do celular.');
+            return;
+          }
+        } catch (err: any) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      if (typeof navAny.share === 'function') {
+        try {
+          await navAny.share({ title: `Artdoor • ${hashtag}`, text: texto, url: link });
+          return;
+        } catch (err: any) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      Linking.openURL(`https://wa.me/?text=${encodeURIComponent(texto)}`).catch(() => {});
+    }
+  }
+
+  async function copiarLegendaVoucher(voucher: any) {
+    const fp = voucher?.foto_premio;
+    if (!fp) return;
+    const hashtag = fp.hashtag || dados?.hashtag_cidade || '#artdoorsalvador';
+    const link = fp.link_rastreavel || `${(dados?.site_base_url || 'https://artdoor-site.onrender.com').replace(/\/+$/, '')}/p/${fp.codigo_link}`;
+    const texto = `Ganhei "${voucher.premio_nome}" jogando Artdoor! ${hashtag} ${link}`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(texto);
+        setMsg(`Legenda copiada! Cole no Instagram/TikTok para aparecer nas buscas por ${hashtag}.`);
+      }
+    } catch {
+      setMsg(`Copie e cole: ${texto}`);
+    }
+  }
+
   async function enviarFotoParaAprovacao() {
     if (!fotoModalResgate) return;
     setFotoErro('');
@@ -398,19 +449,55 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
 
                 <View style={styles.voucherPhotoRow}>
                   {fp?.status === 'aprovada' ? (
-                    <View style={styles.fotoStatusOk}>
-                      <Ionicons name="checkmark-circle" size={16} color="#166534" />
-                      <Text style={styles.fotoStatusOkText}>
-                        Foto aprovada (+{fp.pontos_creditados} pts) • {fp.hashtag}
-                      </Text>
-                    </View>
+                    <>
+                      <View style={styles.fotoStatusOk}>
+                        <Ionicons name="checkmark-circle" size={16} color="#166534" />
+                        <Text style={styles.fotoStatusOkText}>
+                          Foto aprovada (+{fp.pontos_creditados} pts) • {fp.hashtag}
+                        </Text>
+                      </View>
+                      <View style={styles.cameraActionsRow}>
+                        <TouchableOpacity
+                          style={styles.voucherShareBtn}
+                          onPress={() => compartilharFotoEnviada(v)}
+                        >
+                          <Ionicons name="share-social" size={14} color="#FFF" />
+                          <Text style={styles.voucherShareBtnText}>Compartilhar foto</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.copyLegendBtn}
+                          onPress={() => copiarLegendaVoucher(v)}
+                        >
+                          <Ionicons name="copy-outline" size={14} color={CORES.navy} />
+                          <Text style={styles.copyLegendBtnText}>Copiar legenda + #</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
                   ) : fp?.status === 'pendente' ? (
-                    <View style={styles.fotoStatusPend}>
-                      <Ionicons name="time-outline" size={16} color="#92400E" />
-                      <Text style={styles.fotoStatusPendText}>
-                        Foto enviada ({fp.hashtag}) — aguardando aprovação da KEN
-                      </Text>
-                    </View>
+                    <>
+                      <View style={styles.fotoStatusPend}>
+                        <Ionicons name="time-outline" size={16} color="#92400E" />
+                        <Text style={styles.fotoStatusPendText}>
+                          Foto enviada ({fp.hashtag}) — aguardando aprovação da KEN
+                        </Text>
+                      </View>
+                      <View style={styles.cameraActionsRow}>
+                        <TouchableOpacity
+                          style={styles.voucherShareBtn}
+                          onPress={() => compartilharFotoEnviada(v)}
+                        >
+                          <Ionicons name="share-social" size={14} color="#FFF" />
+                          <Text style={styles.voucherShareBtnText}>Compartilhar foto</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.copyLegendBtn}
+                          onPress={() => copiarLegendaVoucher(v)}
+                        >
+                          <Ionicons name="copy-outline" size={14} color={CORES.navy} />
+                          <Text style={styles.copyLegendBtnText}>Copiar legenda + #</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
                   ) : (
                     <>
                       {fp?.status === 'recusada' && fp?.motivo_recusa ? (
@@ -718,6 +805,18 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   fotoBtnText: { color: '#FFF', fontSize: 12, fontWeight: '800' },
+  voucherShareBtn: {
+    flex: 1,
+    backgroundColor: CORES.blue,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  voucherShareBtnText: { color: '#FFF', fontSize: 11, fontWeight: '800' },
   fotoStatusOk: {
     flexDirection: 'row',
     alignItems: 'center',
