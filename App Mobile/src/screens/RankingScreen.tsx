@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -47,6 +47,7 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
   const [fotoMsg, setFotoMsg] = useState('');
   const [declarouMaioridade, setDeclarouMaioridade] = useState(false);
   const [autorizouRepost, setAutorizouRepost] = useState(false);
+  const blobsPorResgateRef = useRef<Map<number, Blob>>(new Map());
 
   function abrirModalFotoPremio(resgate: any) {
     setFotoModalResgate(resgate);
@@ -163,20 +164,21 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
 
     if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
       const navAny = navigator as any;
-      if (fp.foto_url && typeof navAny.share === 'function') {
+      // 1) Se o Blob carimbado está em memória (acabou de tirar nesta sessão), compartilha o ARQUIVO na 1ª linha sem await anterior (exigência do iOS Safari!)
+      const cachedBlob = blobsPorResgateRef.current.get(Number(voucher.id));
+      if (cachedBlob && typeof navAny.share === 'function') {
         try {
-          const resp = await fetch(fp.foto_url);
-          const blob = await resp.blob();
-          const arquivo = new File([blob], `artdoor-${fp.codigo_link}.jpg`, { type: blob.type || 'image/jpeg' });
+          const arquivo = new File([cachedBlob], `artdoor-${fp.codigo_link}.jpg`, { type: 'image/jpeg' });
           if (!navAny.canShare || navAny.canShare({ files: [arquivo] })) {
             await navAny.share({ files: [arquivo], title: `Artdoor • ${hashtag}`, text: texto });
-            setMsg('Compartilhamento aberto! Você também pode tocar em "Salvar Imagem" no menu do celular.');
+            setMsg('Menu de compartilhamento aberto!');
             return;
           }
         } catch (err: any) {
           if (err?.name === 'AbortError') return;
         }
       }
+      // 2) Se não está em memória, abre o share nativo com o link imediatamente (sem await fetch antes, para não ser bloqueado pelo iOS Safari)
       if (typeof navAny.share === 'function') {
         try {
           await navAny.share({ title: `Artdoor • ${hashtag}`, text: texto, url: link });
@@ -231,6 +233,7 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
         method: 'POST',
         body: form,
       });
+      blobsPorResgateRef.current.set(Number(fotoModalResgate.id), fotoBlob);
       setFotoEnviadaOk(true);
       setFotoMsg(
         res.mensagem ||
@@ -565,34 +568,49 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.fotoHelpText}>
-                Ao tirar ou escolher a foto, o App aplica automaticamente o{' '}
-                <Text style={{ fontWeight: '800', color: CORES.navy }}>galo Artdoor</Text>, a hashtag{' '}
-                <Text style={{ fontWeight: '800', color: CORES.coral }}>
-                  {dados?.hashtag_cidade || '#artdoorsalvador'}
-                </Text>{' '}
-                e seu link rastreável. Você pode fotografar apenas o prêmio (sem mostrar o rosto), se preferir.
-              </Text>
+              {!fotoEnviadaOk && (
+                <>
+                  <Text style={styles.fotoHelpText}>
+                    Ao tirar ou escolher a foto, o App aplica automaticamente o{' '}
+                    <Text style={{ fontWeight: '800', color: CORES.navy }}>galo Artdoor</Text>, a hashtag{' '}
+                    <Text style={{ fontWeight: '800', color: CORES.coral }}>
+                      {dados?.hashtag_cidade || '#artdoorsalvador'}
+                    </Text>{' '}
+                    e seu link rastreável. Você pode fotografar apenas o prêmio (sem mostrar o rosto), se preferir.
+                  </Text>
 
-              <View style={styles.cameraActionsRow}>
-                <TouchableOpacity
-                  style={styles.cameraBtnPrimary}
-                  disabled={processandoFoto || enviandoFoto}
-                  onPress={() => capturarOuEscolherFoto(true)}
-                >
-                  <Ionicons name="camera" size={18} color="#FFF" />
-                  <Text style={styles.cameraBtnPrimaryText}>Tirar Foto</Text>
-                </TouchableOpacity>
+                  <View style={styles.cameraActionsRow}>
+                    <TouchableOpacity
+                      style={styles.cameraBtnPrimary}
+                      disabled={processandoFoto || enviandoFoto}
+                      onPress={() => capturarOuEscolherFoto(true)}
+                    >
+                      <Ionicons name="camera" size={18} color="#FFF" />
+                      <Text style={styles.cameraBtnPrimaryText}>Tirar Foto</Text>
+                    </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.cameraBtnSecondary}
-                  disabled={processandoFoto || enviandoFoto}
-                  onPress={() => capturarOuEscolherFoto(false)}
-                >
-                  <Ionicons name="images-outline" size={18} color={CORES.navy} />
-                  <Text style={styles.cameraBtnSecondaryText}>Galeria</Text>
-                </TouchableOpacity>
-              </View>
+                    <TouchableOpacity
+                      style={styles.cameraBtnSecondary}
+                      disabled={processandoFoto || enviandoFoto}
+                      onPress={() => capturarOuEscolherFoto(false)}
+                    >
+                      <Ionicons name="images-outline" size={18} color={CORES.navy} />
+                      <Text style={styles.cameraBtnSecondaryText}>Galeria</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+
+              {fotoMsg ? (
+                <View style={styles.okBox}>
+                  <Text style={styles.okText}>{fotoMsg}</Text>
+                </View>
+              ) : null}
+              {fotoErro ? (
+                <View style={styles.errBox}>
+                  <Text style={styles.errText}>{fotoErro}</Text>
+                </View>
+              ) : null}
 
               {processandoFoto ? (
                 <View style={styles.fotoLoadingBox}>
@@ -619,54 +637,45 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
                 </View>
               ) : null}
 
-              {fotoMsg ? (
-                <View style={styles.okBox}>
-                  <Text style={styles.okText}>{fotoMsg}</Text>
+              {/* Travas LGPD separadas (ocultas após o envio para deixar o compartilhamento em destaque na tela!) */}
+              {!fotoEnviadaOk && (
+                <View style={styles.lgpdBox}>
+                  <Text style={styles.lgpdTitle}>PROTEÇÃO DE DADOS E IMAGEM (LGPD)</Text>
+
+                  <TouchableOpacity
+                    style={styles.checkRow}
+                    onPress={() => setDeclarouMaioridade((v) => !v)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons
+                      name={declarouMaioridade ? 'checkbox' : 'square-outline'}
+                      size={22}
+                      color={declarouMaioridade ? CORES.coral : CORES.muted}
+                    />
+                    <Text style={styles.checkText}>
+                      <Text style={{ fontWeight: '800' }}>(Obrigatório)</Text> Declaro ser maior de 18 anos (ou enviar
+                      imagem apenas do prêmio, sem expor rosto de menores de idade ou terceiros sem autorização).
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.checkRow}
+                    onPress={() => setAutorizouRepost((v) => !v)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons
+                      name={autorizouRepost ? 'checkbox' : 'square-outline'}
+                      size={22}
+                      color={autorizouRepost ? CORES.blue : CORES.muted}
+                    />
+                    <Text style={styles.checkText}>
+                      <Text style={{ fontWeight: '800' }}>(Opcional)</Text> Autorizo a KEN/Artdoor a repostar esta foto
+                      nos canais oficiais do Artdoor, sem ônus, podendo revogar a qualquer momento. Se não marcar, a
+                      imagem é usada apenas para validar os pontos e descartada em até 30 dias.
+                    </Text>
+                  </TouchableOpacity>
                 </View>
-              ) : null}
-              {fotoErro ? (
-                <View style={styles.errBox}>
-                  <Text style={styles.errText}>{fotoErro}</Text>
-                </View>
-              ) : null}
-
-              {/* Travas LGPD separadas */}
-              <View style={styles.lgpdBox}>
-                <Text style={styles.lgpdTitle}>PROTEÇÃO DE DADOS E IMAGEM (LGPD)</Text>
-
-                <TouchableOpacity
-                  style={styles.checkRow}
-                  onPress={() => setDeclarouMaioridade((v) => !v)}
-                  activeOpacity={0.75}
-                >
-                  <Ionicons
-                    name={declarouMaioridade ? 'checkbox' : 'square-outline'}
-                    size={22}
-                    color={declarouMaioridade ? CORES.coral : CORES.muted}
-                  />
-                  <Text style={styles.checkText}>
-                    <Text style={{ fontWeight: '800' }}>(Obrigatório)</Text> Declaro ser maior de 18 anos (ou enviar
-                    imagem apenas do prêmio, sem expor rosto de menores de idade ou terceiros sem autorização).
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.checkRow}
-                  onPress={() => setAutorizouRepost((v) => !v)}
-                  activeOpacity={0.75}
-                >
-                  <Ionicons
-                    name={autorizouRepost ? 'checkbox' : 'square-outline'}
-                    size={22}
-                    color={autorizouRepost ? CORES.blue : CORES.muted}
-                  />
-                  <Text style={styles.checkText}>
-                    <Text style={{ fontWeight: '800' }}>(Opcional)</Text> Autorizo a KEN/Artdoor a repostar esta foto
-                    nos canais oficiais do Artdoor, sem ônus, podendo revogar a qualquer momento. Se não marcar, a
-                    imagem é usada apenas para validar os pontos e descartada em até 30 dias.
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              )}
 
               {fotoEnviadaOk ? (
                 <TouchableOpacity
