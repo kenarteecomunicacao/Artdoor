@@ -7,6 +7,7 @@ import { database, isPostgres, withTransaction } from '../database.js';
 import { JWT_SECRET } from '../middleware/auth.js';
 import { consultarCnpjReceita, formatarCnpj, limparCnpj, validarCnpj } from '../utils/cnpj.js';
 import { salvarMidiaPermanente } from '../utils/storage.js';
+import { calcularReservaCulturalPorCategoria } from '../utils/cotaCultural.js';
 
 export const anunciantesRouter = Router();
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
@@ -533,19 +534,46 @@ anunciantesRouter.get(
       [cidadeId, boolVal(true)]
     );
 
-    const categorias = (
-      await database.all(
-        "SELECT categoria, COUNT(*) AS total FROM pontos WHERE cidade_id = ? AND ativo = ? AND lower(categoria) NOT LIKE '%teste alfa%' GROUP BY categoria ORDER BY total DESC",
-        [cidadeId, boolVal(true)]
-      )
-    ).map((c) => ({ categoria: c.categoria, total: Number(c.total) }));
-
-    const [valorPadrao, minPontos, minRodadas, descontoMostra] = await Promise.all([
+    const [valorPadrao, minPontos, minRodadas, descontoMostra, percentualCultural] = await Promise.all([
       getCfgNum('valor_padrao_ponto', 50),
       getCfgNum('min_pontos_contratacao', 10),
       getCfgNum('min_rodadas_contratacao', 1),
       getCfgNum('desconto_mostra_completa', 20),
+      getCfgNum('percentual_max_parceiros_cidade', 10),
     ]);
+
+    // Reserva proporcional de 10% (configurável) de CADA categoria exclusivamente para Apoio Cultural
+    const reservaCultural = calcularReservaCulturalPorCategoria(pontos, percentualCultural);
+
+    const disponiveisComercialPorCat = new Map<string, number>();
+    const pontosMapeados = pontos.map((p) => {
+      const pid = Number(p.id);
+      const ehCultural = reservaCultural.culturalIds.has(pid);
+      const disp = ehCultural ? 'apoio_cultural' : ocupadosMap.get(pid) || 'disponivel';
+      if (disp === 'disponivel') {
+        const cat = String(p.categoria || 'Outros').trim() || 'Outros';
+        disponiveisComercialPorCat.set(cat, (disponiveisComercialPorCat.get(cat) || 0) + 1);
+      }
+      return {
+        id: pid,
+        descricao: p.descricao,
+        categoria: p.categoria,
+        bairro: p.bairro || '',
+        latitude: Number(p.latitude),
+        longitude: Number(p.longitude),
+        raio_metros: Number(p.raio_metros || 50),
+        valor_reais: Number(p.valor_reais || valorPadrao),
+        disponibilidade: disp,
+      };
+    });
+
+    const categorias = reservaCultural.porCategoria.map((c) => ({
+      categoria: c.categoria,
+      total: c.total,
+      apoio_cultural: c.apoio_cultural,
+      comercial_total: c.comercial_total,
+      comercial_disponivel: disponiveisComercialPorCat.get(c.categoria) || 0,
+    }));
 
     res.json({
       cidades: cidades.map((c) => ({ ...c, id: Number(c.id) })),
@@ -561,21 +589,13 @@ anunciantesRouter.get(
         min_rodadas_contratacao: minRodadas,
         desconto_mostra_completa: descontoMostra,
       },
+      reserva_cultural: {
+        percentual_por_categoria: percentualCultural,
+        total_apoio_cultural: reservaCultural.totalApoioCultural,
+        total_comercial: reservaCultural.totalComercial,
+      },
       categorias,
-      pontos: pontos.map((p) => {
-        const pid = Number(p.id);
-        return {
-          id: pid,
-          descricao: p.descricao,
-          categoria: p.categoria,
-          bairro: p.bairro || '',
-          latitude: Number(p.latitude),
-          longitude: Number(p.longitude),
-          raio_metros: Number(p.raio_metros || 50),
-          valor_reais: Number(p.valor_reais || valorPadrao),
-          disponibilidade: ocupadosMap.get(pid) || 'disponivel',
-        };
-      }),
+      pontos: pontosMapeados,
     });
   })
 );
@@ -656,6 +676,22 @@ anunciantesRouter.post(
     const ctaLimpa = String(cta_url || '').trim();
     if (ctaLimpa && !/^https:\/\/[^\s]+$/i.test(ctaLimpa)) {
       res.status(400).json({ erro: 'O link de destino (CTA) deve ser uma URL segura começando com https://.' });
+      return;
+    }
+
+    // Valida que nenhum ponto selecionado pertence à reserva de 10% por categoria para Apoio Cultural
+    const percentualCultural = await getCfgNum('percentual_max_parceiros_cidade', 10);
+    const pontosCidade = await database.all(
+      `SELECT id, categoria FROM pontos
+       WHERE cidade_id = ? AND ativo = ? AND lower(categoria) NOT LIKE '%teste alfa%'`,
+      [Number(cidade_id), boolVal(true)]
+    );
+    const reservaCultural = calcularReservaCulturalPorCategoria(pontosCidade, percentualCultural);
+    const conflitosCulturais = pts.filter((id) => reservaCultural.culturalIds.has(id));
+    if (conflitosCulturais.length > 0) {
+      res.status(409).json({
+        erro: `${conflitosCulturais.length} ponto(s) selecionado(s) pertencem à reserva de ${percentualCultural}% por categoria destinada exclusivamente ao Apoio Cultural.`,
+      });
       return;
     }
 

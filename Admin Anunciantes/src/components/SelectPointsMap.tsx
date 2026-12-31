@@ -7,7 +7,7 @@ export interface PontoDisponivel {
   categoria: string;
   latitude: number;
   longitude: number;
-  disponibilidade: 'disponivel' | 'reservado' | 'indisponivel';
+  disponibilidade: 'disponivel' | 'reservado' | 'indisponivel' | 'apoio_cultural';
 }
 
 interface SelectPointsMapProps {
@@ -24,6 +24,7 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
   const ref = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const rendererRef = useRef<L.Canvas | null>(null);
   const fittedRef = useRef(false);
 
   useEffect(() => {
@@ -35,10 +36,12 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
     }).addTo(map);
     mapRef.current = map;
     layerRef.current = L.layerGroup().addTo(map);
+    rendererRef.current = L.canvas({ padding: 0.5 });
     return () => {
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
+      rendererRef.current = null;
       fittedRef.current = false;
     };
   }, []);
@@ -51,7 +54,7 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
     if (pontos.length === 0) return;
 
     const selSet = new Set(selecionados);
-    const renderer = L.canvas({ padding: 0.5 });
+    const renderer = rendererRef.current || L.canvas({ padding: 0.5 });
     const coords: Array<[number, number]> = [];
 
     for (const p of pontos) {
@@ -61,6 +64,8 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
         ? '#0088CC'
         : p.disponibilidade === 'disponivel'
         ? '#10B981'
+        : p.disponibilidade === 'apoio_cultural'
+        ? '#8B5CF6'
         : p.disponibilidade === 'reservado'
         ? '#F59E0B'
         : '#EF4444';
@@ -71,13 +76,15 @@ export const SelectPointsMap: React.FC<SelectPointsMapProps> = ({
         color: selecionado ? '#1E2C3E' : '#ffffff',
         weight: selecionado ? 2 : 1,
         fillColor: cor,
-        fillOpacity: p.disponibilidade === 'disponivel' || selecionado ? 0.92 : 0.65,
+        fillOpacity: p.disponibilidade === 'disponivel' || selecionado ? 0.92 : 0.72,
       });
 
       const statusLabel = selecionado
         ? 'SELECIONADO ✓'
         : p.disponibilidade === 'disponivel'
         ? 'Disponível (clique p/ selecionar)'
+        : p.disponibilidade === 'apoio_cultural'
+        ? 'Reservado p/ Apoio Cultural (10% da categoria)'
         : p.disponibilidade === 'reservado'
         ? 'Reservado (aguardando pagamento)'
         : 'Indisponível neste período';

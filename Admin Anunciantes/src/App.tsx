@@ -977,6 +977,12 @@ export const App: React.FC = () => {
                     <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#0088CC]" /> Selecionado ({pontosSel.length})</span>
                     <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Reservado</span>
                     <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500" /> Indisponível</span>
+                    <span
+                      className="inline-flex items-center gap-1.5 text-violet-800 font-semibold"
+                      title="10% de cada categoria é reservado proporcionalmente para Apoio Cultural e Parceiros"
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-violet-500" /> Apoio Cultural ({mapaDados.reserva_cultural?.percentual_por_categoria ?? 10}%/cat.)
+                    </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -985,10 +991,12 @@ export const App: React.FC = () => {
                       onChange={(e) => setCategoriaFiltro(e.target.value)}
                       className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
                     >
-                      <option value="TODAS">Todas as categorias</option>
+                      <option value="TODAS">
+                        Todas as categorias ({mapaDados.reserva_cultural?.total_comercial ?? (mapaDados.pontos || []).length} com.)
+                      </option>
                       {(mapaDados.categorias || []).map((c: any) => (
                         <option key={c.categoria} value={c.categoria}>
-                          {c.categoria} ({c.total})
+                          {c.categoria} — {c.comercial_disponivel ?? c.comercial_total ?? c.total} com. • {c.apoio_cultural ?? 0} cultural
                         </option>
                       ))}
                     </select>
@@ -1010,6 +1018,35 @@ export const App: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {mapaDados.reserva_cultural && (
+                  <div className="rounded-xl bg-violet-50 border border-violet-200 px-3.5 py-2 text-[11px] text-violet-900 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <strong>Reserva Cultural proporcional:</strong>{' '}
+                      {mapaDados.reserva_cultural.percentual_por_categoria}% de <strong>cada categoria</strong> é reservado
+                      para Apoio Cultural / Parceiros.
+                    </span>
+                    {(() => {
+                      const catAtual =
+                        categoriaFiltro !== 'TODAS'
+                          ? (mapaDados.categorias || []).find((c: any) => c.categoria === categoriaFiltro)
+                          : null;
+                      if (catAtual) {
+                        return (
+                          <span className="font-bold">
+                            Nesta categoria: {catAtual.comercial_total} comerciais • {catAtual.apoio_cultural} apoio cultural
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="font-bold">
+                          Cidade: {mapaDados.reserva_cultural.total_comercial} comerciais •{' '}
+                          {mapaDados.reserva_cultural.total_apoio_cultural} apoio cultural
+                        </span>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 <SelectPointsMap pontos={pontosFiltrados} selecionados={pontosSel} onTogglePonto={togglePonto} />
               </div>
