@@ -76,6 +76,11 @@ Ao criar uma conta, acessar ou utilizar o aplicativo móvel **ARTDOOR** (Android
 
 7.2. O USUÁRIO reconhece que, caso participe do ranking competitivo (fora do Modo "Apenas Colecionador"), sua colocação poderá ser divulgada no site `www.artdoor.com.br` de forma **mascarada** (primeiro nome + inicial do sobrenome e e-mail parcialmente ocultado, **sem exposição de CPF**), exclusivamente para transparência e auditoria social da competição.
 
+7.3. **Acesso Opcional à Câmera e Foto com o Prêmio (Direito de Imagem e LGPD):** caso o USUÁRIO opte voluntariamente por participar da ação pontuável de foto com o prêmio resgatado (`#artdoor<cidade>`), o aplicativo solicitará acesso pontual à câmera ou galeria para aplicar o carimbo automático oficial (marca ARTDOOR, hashtag da cidade e link rastreável):
+- a) não é obrigatório exibir o rosto do USUÁRIO, bastando fotografar o prêmio resgatado;
+- b) o USUÁRIO declara ser maior de 18 anos (ou não retratar menores de idade nem terceiros sem autorização) — fotos em desacordo serão recusadas na moderação da KEN;
+- c) eventual autorização de repost nos canais oficiais da KEN/ARTDOOR é coletada em **consentimento opcional e destacado (desmarcado por padrão)**, sem condicionar os +30 pontos, sendo revogável a qualquer momento pelo e-mail `privacidade@artdoor.com.br`; sem essa autorização, a imagem é descartada em até 30 (trinta) dias após a validação dos pontos.
+
 ---
 
 ## CLÁUSULA 8ª — SUSPENSÃO, PENALIDADES E ENCERRAMENTO DA CONTA

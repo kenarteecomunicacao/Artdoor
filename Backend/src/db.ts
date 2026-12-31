@@ -269,6 +269,27 @@ export function initDatabase() {
       criado_em TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS fotos_premios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      resgate_id INTEGER NOT NULL UNIQUE REFERENCES resgates_premios(id) ON DELETE CASCADE,
+      jogador_id INTEGER NOT NULL REFERENCES jogadores(id) ON DELETE CASCADE,
+      mostra_id INTEGER NOT NULL REFERENCES mostras(id) ON DELETE CASCADE,
+      cidade_nome TEXT NOT NULL DEFAULT 'Salvador',
+      premio_nome TEXT NOT NULL DEFAULT '',
+      codigo_link TEXT NOT NULL UNIQUE,
+      foto_url TEXT NOT NULL DEFAULT '',
+      hashtag TEXT NOT NULL DEFAULT '#artdoorsalvador',
+      declarou_maioridade_terceiros INTEGER NOT NULL DEFAULT 0,
+      autorizou_repost INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pendente',
+      pontos_creditados INTEGER NOT NULL DEFAULT 0,
+      motivo_recusa TEXT DEFAULT '',
+      visualizacoes INTEGER NOT NULL DEFAULT 0,
+      descarte_previsto_em TEXT,
+      criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+      avaliado_em TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS jogadores (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       nome TEXT NOT NULL,

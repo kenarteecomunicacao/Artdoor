@@ -8,13 +8,20 @@ import {
   CheckCircle2,
   Search,
   Send,
+  Camera,
+  AlertCircle,
+  RefreshCw,
+  Trash2,
+  Download,
+  XCircle,
 } from 'lucide-react';
 import { api } from '../api';
 import type { Configuracao, ExtratoItem, RegraPontuacao, UsuarioAdmin } from '../types';
 
 export const ScoringSystemTab: React.FC = () => {
-  const [sub, setSub] = useState<'pontuacao' | 'auditoria' | 'config' | 'sistema'>('pontuacao');
+  const [sub, setSub] = useState<'pontuacao' | 'fotos' | 'auditoria' | 'config' | 'sistema'>('pontuacao');
   const [regras, setRegras] = useState<RegraPontuacao[]>([]);
+  const [fotosPremios, setFotosPremios] = useState<any[]>([]);
   const [extrato, setExtrato] = useState<ExtratoItem[]>([]);
   const [configs, setConfigs] = useState<Configuracao[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioAdmin[]>([]);
@@ -23,6 +30,8 @@ export const ScoringSystemTab: React.FC = () => {
   const [buscaAud, setBuscaAud] = useState('');
   const [statusAud, setStatusAud] = useState('TODOS');
   const [msg, setMsg] = useState('');
+  const [erro, setErro] = useState('');
+  const [carregando, setCarregando] = useState(false);
 
   const [novaRegra, setNovaRegra] = useState({
     nome: '',
@@ -36,20 +45,82 @@ export const ScoringSystemTab: React.FC = () => {
   const [disparo, setDisparo] = useState({ canal: 'PUSH', titulo: '', destinatario: 'Todos os jogadores (Salvador)', mensagem: '' });
 
   const carregar = useCallback(async () => {
+    setCarregando(true);
+    setErro('');
     const qs = new URLSearchParams({ busca: buscaAud, status: statusAud });
-    const [r, ex, cf, us, lg] = await Promise.all([
+    const resultados = await Promise.allSettled([
       api<RegraPontuacao[]>('/api/regras-pontuacao'),
       api<ExtratoItem[]>(`/api/auditoria/extrato?${qs.toString()}`),
       api<Configuracao[]>('/api/configuracoes'),
       api<UsuarioAdmin[]>('/api/sistema/usuarios'),
       api<any[]>('/api/sistema/logs'),
+      api<any[]>('/api/fotos-premios'),
     ]);
-    setRegras(r);
-    setExtrato(ex);
-    setConfigs(cf);
-    setUsuarios(us);
-    setLogs(lg);
+
+    let primeiroErro = '';
+    if (resultados[0].status === 'fulfilled') setRegras(resultados[0].value);
+    else primeiroErro = resultados[0].reason?.message || 'Falha ao carregar regras de pontuação.';
+
+    if (resultados[1].status === 'fulfilled') setExtrato(resultados[1].value);
+    else if (!primeiroErro) primeiroErro = resultados[1].reason?.message || '';
+
+    if (resultados[2].status === 'fulfilled') setConfigs(resultados[2].value);
+    if (resultados[3].status === 'fulfilled') setUsuarios(resultados[3].value);
+    if (resultados[4].status === 'fulfilled') setLogs(resultados[4].value);
+    if (resultados[5].status === 'fulfilled') setFotosPremios(resultados[5].value);
+
+    if (primeiroErro) {
+      setErro(
+        /token|sessão|autoriz|401/i.test(primeiroErro)
+          ? 'Sua sessão no Admin expirou. Clique em "Sair" no topo direito e entre novamente para ver os dados.'
+          : `${primeiroErro} — clique em "Atualizar" para tentar novamente.`
+      );
+    }
+    setCarregando(false);
   }, [buscaAud, statusAud]);
+
+  async function avaliarFotoPremio(id: number, acao: 'aprovar' | 'recusar') {
+    setErro('');
+    setMsg('');
+    try {
+      let motivo_recusa = '';
+      if (acao === 'recusar') {
+        motivo_recusa =
+          window.prompt(
+            'Motivo da recusa (ex.: foto não mostra o prêmio ou exibe menor/terceiros sem autorização — LGPD):',
+            'Foto não atende às diretrizes da campanha ou LGPD.'
+          ) || '';
+        if (!motivo_recusa) return;
+      }
+      const res = await api(`/api/fotos-premios/${id}/avaliar`, {
+        method: 'POST',
+        body: JSON.stringify({ acao, motivo_recusa }),
+      });
+      setMsg(
+        acao === 'aprovar'
+          ? `Foto aprovada! +${res.pontos_creditados ?? 30} pts creditados no Extrato do jogador.`
+          : 'Foto recusada. O jogador poderá enviar outra foto pelo App.'
+      );
+      await carregar();
+    } catch (e: any) {
+      setErro(e?.message || 'Erro ao avaliar foto.');
+    }
+  }
+
+  async function descartarImagemLgpd(id: number) {
+    if (!window.confirm('Excluir definitivamente o arquivo de imagem do banco (LGPD)? O extrato de pontos será preservado.')) {
+      return;
+    }
+    setErro('');
+    setMsg('');
+    try {
+      await api(`/api/fotos-premios/${id}/descartar-imagem`, { method: 'DELETE' });
+      setMsg('Imagem descartada definitivamente do armazenamento conforme LGPD.');
+      await carregar();
+    } catch (e: any) {
+      setErro(e?.message || 'Erro ao descartar imagem.');
+    }
+  }
 
   useEffect(() => {
     carregar();
@@ -106,10 +177,18 @@ export const ScoringSystemTab: React.FC = () => {
             Motor de pontuação flexível (2× no 1º clique válido), Extrato Auditável (Ledger), parâmetros comerciais e Push/Auth/Mail.
           </p>
         </div>
-        <div className="inline-flex bg-white border border-slate-200 rounded-xl p-1 gap-1 text-xs font-semibold">
+        <div className="inline-flex flex-wrap bg-white border border-slate-200 rounded-xl p-1 gap-1 text-xs font-semibold">
           {(
             [
               ['pontuacao', 'Regras de Pontuação'],
+              [
+                'fotos',
+                `Fotos de Prêmios${
+                  fotosPremios.filter((f) => f.status === 'pendente').length > 0
+                    ? ` (${fotosPremios.filter((f) => f.status === 'pendente').length})`
+                    : ''
+                }`,
+              ],
               ['auditoria', 'Auditoria (Ledger)'],
               ['config', 'Parâmetros Globais'],
               ['sistema', 'Sistema (Push/Auth/Mail)'],
@@ -130,7 +209,161 @@ export const ScoringSystemTab: React.FC = () => {
 
       {msg && (
         <div className="flex items-center gap-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
-          <CheckCircle2 className="w-4 h-4" /> {msg}
+          <CheckCircle2 className="w-4 h-4 shrink-0" /> {msg}
+        </div>
+      )}
+
+      {erro && (
+        <div className="flex items-center justify-between gap-3 text-xs font-semibold text-[#E04428] bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" /> {erro}
+          </span>
+          <button
+            type="button"
+            onClick={carregar}
+            disabled={carregando}
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white border border-red-200 text-[#1E2C3E] hover:bg-red-100 cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
+          </button>
+        </div>
+      )}
+
+      {/* FILA DE MODERAÇÃO: FOTOS COM PRÊMIOS (OPÇÃO A + LGPD) */}
+      {sub === 'fotos' && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="font-bold text-sm text-[#1E2C3E] flex items-center gap-2">
+                <Camera className="w-4 h-4 text-[#E04428]" />
+                Moderação de Fotos com Prêmios ({fotosPremios.length})
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Aprove em 1 clique (+30 pts). Verifique sempre LGPD: recuse fotos com menores de idade ou terceiros não
+                autorizados, e só reposte quando o selo verde "Repost autorizado" estiver ativo.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={carregar}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${carregando ? 'animate-spin' : ''}`} /> Atualizar fila
+            </button>
+          </div>
+
+          {fotosPremios.length === 0 ? (
+            <div className="text-center py-10 text-xs text-slate-400">
+              Nenhuma foto de prêmio enviada pelos jogadores ainda. Quando um ganhador fotografar seu prêmio no App com
+              o carimbo do galo e #artdoor, ela aparecerá aqui para aprovação.
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              {fotosPremios.map((f) => (
+                <div key={f.id} className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/40 flex flex-col">
+                  {f.foto_url ? (
+                    <img
+                      src={f.foto_url}
+                      alt={f.premio_nome}
+                      className="w-full h-64 object-contain bg-slate-900"
+                    />
+                  ) : (
+                    <div className="w-full h-32 bg-slate-100 flex items-center justify-center text-xs text-slate-400">
+                      Imagem descartada (LGPD) — registro de auditoria preservado
+                    </div>
+                  )}
+
+                  <div className="p-4 space-y-2.5 flex-1 flex flex-col justify-between text-xs">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-[#1E2C3E] truncate">{f.premio_nome}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                            f.status === 'aprovada'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : f.status === 'recusada'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {f.status}
+                        </span>
+                      </div>
+                      <div className="text-slate-600">
+                        <strong>Jogador:</strong> {f.jogador_nome} ({f.jogador_email})
+                      </div>
+                      <div className="text-slate-500">
+                        Voucher: <span className="font-mono font-semibold">{f.codigo_voucher || '—'}</span> •{' '}
+                        <span className="font-semibold text-[#0088CC]">{f.hashtag}</span> • {f.visualizacoes} cliques
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {f.autorizou_repost ? (
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                            ✓ Repost autorizado pelo titular (LGPD)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 text-[10px] font-bold">
+                            🔒 Somente auditoria — sem autorização de repost (descartar em 30 dias)
+                          </span>
+                        )}
+                      </div>
+
+                      {f.motivo_recusa && (
+                        <div className="text-red-700 bg-red-50 border border-red-200 rounded-lg p-2 text-[11px]">
+                          <strong>Motivo recusa:</strong> {f.motivo_recusa}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
+                      {f.status === 'pendente' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => avaliarFotoPremio(f.id, 'aprovar')}
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Aprovar (+30 pts)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => avaliarFotoPremio(f.id, 'recusar')}
+                            className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-[#E04428] border border-red-200 font-bold cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" /> Recusar
+                          </button>
+                        </>
+                      )}
+
+                      {f.foto_url && f.autorizou_repost && f.status === 'aprovada' && (
+                        <a
+                          href={f.foto_url}
+                          download={`artdoor-${f.codigo_link}.jpg`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1E2C3E] text-white font-semibold"
+                        >
+                          <Download className="w-3.5 h-3.5" /> Baixar p/ Repost
+                        </a>
+                      )}
+
+                      {f.foto_url && (
+                        <button
+                          type="button"
+                          onClick={() => descartarImagemLgpd(f.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:text-[#E04428] font-semibold cursor-pointer ml-auto"
+                          title="Excluir imagem do armazenamento preservando o extrato (LGPD)"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Descartar imagem (LGPD)
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

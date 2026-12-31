@@ -19,6 +19,7 @@ import { PublicMap, type PontoPublico } from './components/PublicMap';
 import { RegulamentoSection } from './components/RegulamentoSection';
 import { PoliticaPrivacidadeSection, TermosUsoSection } from './components/LegalDocumentsSection';
 import { SharedCardPage } from './pages/SharedCardPage';
+import { SharedPrizePhotoPage } from './pages/SharedPrizePhotoPage';
 import { apiUrl, PORTAL_URLS } from './api';
 
 type Secao = 'inicio' | 'mapa' | 'artistas' | 'premios' | 'regulamento' | 'privacidade' | 'termos';
@@ -26,6 +27,10 @@ type Secao = 'inicio' | 'mapa' | 'artistas' | 'premios' | 'regulamento' | 'priva
 export const App: React.FC = () => {
   const [rotaLink, setRotaLink] = useState<string | null>(() => {
     const m = window.location.pathname.match(/^\/o\/([^/]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  });
+  const [rotaFotoPremio, setRotaFotoPremio] = useState<string | null>(() => {
+    const m = window.location.pathname.match(/^\/p\/([^/]+)/);
     return m ? decodeURIComponent(m[1]) : null;
   });
 
@@ -71,7 +76,7 @@ export const App: React.FC = () => {
   const [artistaModal, setArtistaModal] = useState<any>(null);
 
   useEffect(() => {
-    if (rotaLink) return;
+    if (rotaLink || rotaFotoPremio) return;
     Promise.all([
       fetch(apiUrl('/api/publico/visao-geral')).then((r) => r.json()),
       fetch(apiUrl('/api/publico/mapa-rodada')).then((r) => r.json()),
@@ -146,6 +151,18 @@ export const App: React.FC = () => {
       return true;
     });
   }, [mapaDados, filtroCat, filtroArtista]);
+
+  if (rotaFotoPremio) {
+    return (
+      <SharedPrizePhotoPage
+        codigo={rotaFotoPremio}
+        onVoltarHome={() => {
+          window.history.pushState({}, '', '/');
+          setRotaFotoPremio(null);
+        }}
+      />
+    );
+  }
 
   if (rotaLink) {
     return (

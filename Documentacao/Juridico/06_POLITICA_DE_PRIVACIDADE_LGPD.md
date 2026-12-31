@@ -49,6 +49,7 @@
 | Relatórios de alcance e perfil demográfico para anunciantes e parceiros | Dados **exclusivamente agregados e anonimizados** | **Anonimização** (art. 12 — fora do escopo de dado pessoal) |
 | Faturamento (Bolepix), emissão de NFS-e, repasses a artistas e validação de CNPJ | Dados cadastrais, fiscais e bancários | **Execução de contrato** (art. 7º, V) e **Obrigação legal/fiscal** (art. 7º, II) |
 | Divulgação de ranking e ganhadores no SITE | Primeiro nome + inicial do sobrenome e e-mail mascarado (**sem CPF**) | **Execução de contrato** (art. 7º, V) e transparência da competição |
+| Envio voluntário de foto com o prêmio resgatado (`#artdoor<cidade>`) via câmera/galeria | Imagem enviada (com carimbo automático), declaração de maioridade e opção de repost | **Consentimento específico e destacado** (art. 7º, I e art. 8º, §4º) — finalidades separadas (auditoria de pontos vs. repost opcional) |
 
 ---
 
@@ -73,6 +74,7 @@
 ## SEÇÃO 5 — PRAZO DE ARMAZENAMENTO E ELIMINAÇÃO DOS DADOS
 5.1. Os dados pessoais permanecem armazenados apenas pelo período necessário ao cumprimento das finalidades descritas nesta Política (art. 15 da LGPD):
 - **Geolocalização instantânea:** descartada imediatamente após a verificação de proximidade;
+- **Fotos com prêmio enviadas apenas para auditoria de pontos (sem autorização opcional de repost):** excluídas definitivamente do armazenamento em até **30 (trinta) dias** após a validação, mantendo-se apenas o registro textual da pontuação no Extrato; fotos com consentimento opcional de repost permanecem enquanto vigente o consentimento, podendo ser revogadas a qualquer momento pelo titular (art. 18, IX);
 - **Conta do USUÁRIO:** enquanto a conta permanecer ativa ou até solicitação de exclusão/anonimização;
 - **Registros de acesso (Marco Civil da Internet — art. 15):** mínimo legal de 6 (seis) meses;
 - **Documentos fiscais, notas fiscais (NFS-e), recibos de repasse e registros contábeis:** prazo legal mínimo de 5 (cinco) anos, conforme legislação tributária;

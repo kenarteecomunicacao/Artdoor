@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
+  Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,6 +15,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { apiMobile } from '../api';
 import { CORES } from '../theme';
+import {
+  carimbarFotoPremioWeb,
+  gerarCodigoFotoPremio,
+  selecionarFotoDispositivoWeb,
+} from '../utils/photoStamp';
 
 interface RankingScreenProps {
   refreshKey: number;
@@ -26,6 +34,138 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
   const [voucherModal, setVoucherModal] = useState<any>(null);
   const [resgatandoId, setResgatandoId] = useState<number | null>(null);
   const [quizRespondido, setQuizRespondido] = useState(false);
+
+  // Estado do Modal de Foto com o Prêmio (Câmera + Carimbo Galo/#artdoor/Link + Travas LGPD)
+  const [fotoModalResgate, setFotoModalResgate] = useState<any>(null);
+  const [fotoCodigoLink, setFotoCodigoLink] = useState('');
+  const [fotoPreviewUrl, setFotoPreviewUrl] = useState('');
+  const [fotoBlob, setFotoBlob] = useState<Blob | null>(null);
+  const [processandoFoto, setProcessandoFoto] = useState(false);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [fotoErro, setFotoErro] = useState('');
+  const [fotoMsg, setFotoMsg] = useState('');
+  const [declarouMaioridade, setDeclarouMaioridade] = useState(false);
+  const [autorizouRepost, setAutorizouRepost] = useState(false);
+
+  function abrirModalFotoPremio(resgate: any) {
+    setFotoModalResgate(resgate);
+    setFotoCodigoLink(resgate?.foto_premio?.codigo_link || gerarCodigoFotoPremio());
+    setFotoPreviewUrl(resgate?.foto_premio?.foto_url || '');
+    setFotoBlob(null);
+    setFotoErro('');
+    setFotoMsg('');
+    setDeclarouMaioridade(false);
+    setAutorizouRepost(false);
+  }
+
+  async function capturarOuEscolherFoto(usarCamera: boolean) {
+    setFotoErro('');
+    setFotoMsg('');
+    if (Platform.OS !== 'web') {
+      setFotoErro('A captura com carimbo automático está pronta para o navegador móvel e será vinculada à câmera nativa na compilação EAS.');
+      return;
+    }
+    const file = await selecionarFotoDispositivoWeb(usarCamera);
+    if (!file) return;
+    setProcessandoFoto(true);
+    try {
+      const hashtag = dados?.hashtag_cidade || '#artdoorsalvador';
+      const siteBase = (dados?.site_base_url || 'https://artdoor-site.onrender.com').replace(/\/+$/, '');
+      const cod = fotoCodigoLink || gerarCodigoFotoPremio();
+      setFotoCodigoLink(cod);
+      const linkCurto = `${siteBase}/p/${cod}`;
+      const { blob, dataUrl } = await carimbarFotoPremioWeb(file, { hashtag, linkCurto });
+      setFotoBlob(blob);
+      setFotoPreviewUrl(dataUrl);
+      setFotoMsg(`Carimbo aplicado automaticamente: galo Artdoor + ${hashtag} + link rastreável!`);
+    } catch (e: any) {
+      setFotoErro(e?.message || 'Não foi possível processar a foto.');
+    } finally {
+      setProcessandoFoto(false);
+    }
+  }
+
+  async function compartilharFotoCarimbada() {
+    if (!fotoModalResgate) return;
+    const hashtag = dados?.hashtag_cidade || '#artdoorsalvador';
+    const siteBase = (dados?.site_base_url || 'https://artdoor-site.onrender.com').replace(/\/+$/, '');
+    const link = `${siteBase}/p/${fotoCodigoLink}`;
+    const texto = `Ganhei "${fotoModalResgate.premio_nome}" jogando Artdoor! ${hashtag} ${link}`;
+
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(texto);
+        }
+      } catch {
+        // ignora
+      }
+
+      if (fotoBlob) {
+        const arquivo = new File([fotoBlob], `artdoor-${fotoCodigoLink}.jpg`, { type: 'image/jpeg' });
+        const navAny = navigator as any;
+        if (navAny.canShare && navAny.share && navAny.canShare({ files: [arquivo] })) {
+          try {
+            await navAny.share({
+              title: `Artdoor • ${hashtag}`,
+              text: texto,
+              files: [arquivo],
+            });
+            setFotoMsg('Compartilhamento aberto! Legenda com hashtag e link já copiados.');
+            return;
+          } catch {
+            // usuário cancelou ou não suportado
+          }
+        }
+        // Fallback desktop/navegadores sem Web Share de arquivo: baixa a imagem carimbada + abre WhatsApp opcional
+        const dlUrl = URL.createObjectURL(fotoBlob);
+        const a = document.createElement('a');
+        a.href = dlUrl;
+        a.download = `artdoor-${fotoCodigoLink}.jpg`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+        setFotoMsg(`Foto carimbada salva! Legenda (${hashtag} + link) copiada para colar no Instagram/WhatsApp.`);
+        return;
+      }
+      Linking.openURL(`https://wa.me/?text=${encodeURIComponent(texto)}`).catch(() => {});
+    }
+  }
+
+  async function enviarFotoParaAprovacao() {
+    if (!fotoModalResgate) return;
+    setFotoErro('');
+    setFotoMsg('');
+    if (!fotoBlob) {
+      setFotoErro('Tire uma foto com a câmera ou selecione da galeria primeiro.');
+      return;
+    }
+    if (!declarouMaioridade) {
+      setFotoErro('Marque a declaração obrigatória de maioridade / privacidade (LGPD) antes de enviar.');
+      return;
+    }
+
+    setEnviandoFoto(true);
+    try {
+      const form = new FormData();
+      form.append('foto', fotoBlob, `artdoor_${fotoCodigoLink}.jpg`);
+      form.append('resgate_id', String(fotoModalResgate.id));
+      form.append('codigo_link', fotoCodigoLink);
+      form.append('declarou_maioridade', 'true');
+      form.append('autorizou_repost', autorizouRepost ? 'true' : 'false');
+
+      const res = await apiMobile('/api/mobile/premios/foto', {
+        method: 'POST',
+        body: form,
+      });
+      setMsg(res.mensagem || 'Foto enviada para aprovação da KEN!');
+      setFotoModalResgate(null);
+      await carregar();
+    } catch (e: any) {
+      setFotoErro(e?.message || 'Erro ao enviar foto para aprovação.');
+    } finally {
+      setEnviandoFoto(false);
+    }
+  }
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -212,24 +352,66 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
         })
       )}
 
-      {/* Meus Vouchers Resgatados */}
+      {/* Meus Vouchers Resgatados + Foto com o Prêmio (+30 pts) */}
       {(dados?.meus_resgates || []).length > 0 && (
         <>
           <Text style={styles.sectionTitle}>Meus Vouchers para Bilheteria / Balcão</Text>
-          {dados.meus_resgates.map((v: any) => (
-            <View key={v.id} style={styles.voucherCard}>
-              <View>
-                <Text style={styles.voucherCode}>{v.codigo_voucher}</Text>
-                <Text style={styles.voucherTitle}>{v.premio_nome}</Text>
-                <Text style={styles.voucherSub}>
-                  {v.parceiro_nome || 'Parceiro Artdoor'} • Trocou {v.pontos_trocados} pts
-                </Text>
+          {dados.meus_resgates.map((v: any) => {
+            const fp = v.foto_premio;
+            const ptsFoto = dados?.pontos_foto_premio ?? 30;
+            const hashCidade = dados?.hashtag_cidade || '#artdoorsalvador';
+            return (
+              <View key={v.id} style={styles.voucherCardWrap}>
+                <View style={styles.voucherCardTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.voucherCode}>{v.codigo_voucher}</Text>
+                    <Text style={styles.voucherTitle}>{v.premio_nome}</Text>
+                    <Text style={styles.voucherSub}>
+                      {v.parceiro_nome || 'Parceiro Artdoor'} • Trocou {v.pontos_trocados} pts
+                    </Text>
+                  </View>
+                  <View style={styles.voucherBadge}>
+                    <Text style={styles.voucherBadgeText}>{v.status}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.voucherPhotoRow}>
+                  {fp?.status === 'aprovada' ? (
+                    <View style={styles.fotoStatusOk}>
+                      <Ionicons name="checkmark-circle" size={16} color="#166534" />
+                      <Text style={styles.fotoStatusOkText}>
+                        Foto aprovada (+{fp.pontos_creditados} pts) • {fp.hashtag}
+                      </Text>
+                    </View>
+                  ) : fp?.status === 'pendente' ? (
+                    <View style={styles.fotoStatusPend}>
+                      <Ionicons name="time-outline" size={16} color="#92400E" />
+                      <Text style={styles.fotoStatusPendText}>
+                        Foto enviada ({fp.hashtag}) — aguardando aprovação da KEN
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      {fp?.status === 'recusada' && fp?.motivo_recusa ? (
+                        <Text style={styles.fotoRecusaText}>
+                          Foto anterior recusada: {fp.motivo_recusa}
+                        </Text>
+                      ) : null}
+                      <TouchableOpacity
+                        style={styles.fotoBtn}
+                        onPress={() => abrirModalFotoPremio(v)}
+                      >
+                        <Ionicons name="camera" size={16} color="#FFF" />
+                        <Text style={styles.fotoBtnText}>
+                          Postar foto com prêmio ({hashCidade}) • +{ptsFoto} pts
+                        </Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                </View>
               </View>
-              <View style={styles.voucherBadge}>
-                <Text style={styles.voucherBadgeText}>{v.status}</Text>
-              </View>
-            </View>
-          ))}
+            );
+          })}
         </>
       )}
 
@@ -251,6 +433,137 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
           </View>
         )}
       </View>
+
+      {/* Modal Foto com o Prêmio (Câmera + Carimbo Galo/#artdoor/Link + Travas LGPD) */}
+      <Modal visible={Boolean(fotoModalResgate)} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <ScrollView contentContainerStyle={styles.fotoModalScroll}>
+            <View style={styles.fotoModalBox}>
+              <View style={styles.fotoModalHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fotoModalTitle}>Foto com seu Prêmio</Text>
+                  <Text style={styles.fotoModalSub}>
+                    {fotoModalResgate?.premio_nome} • +{dados?.pontos_foto_premio ?? 30} pts após aprovação
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => !enviandoFoto && setFotoModalResgate(null)}>
+                  <Ionicons name="close-circle" size={28} color={CORES.muted} />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.fotoHelpText}>
+                Ao tirar ou escolher a foto, o App aplica automaticamente o{' '}
+                <Text style={{ fontWeight: '800', color: CORES.navy }}>galo Artdoor</Text>, a hashtag{' '}
+                <Text style={{ fontWeight: '800', color: CORES.coral }}>
+                  {dados?.hashtag_cidade || '#artdoorsalvador'}
+                </Text>{' '}
+                e seu link rastreável. Você pode fotografar apenas o prêmio (sem mostrar o rosto), se preferir.
+              </Text>
+
+              <View style={styles.cameraActionsRow}>
+                <TouchableOpacity
+                  style={styles.cameraBtnPrimary}
+                  disabled={processandoFoto || enviandoFoto}
+                  onPress={() => capturarOuEscolherFoto(true)}
+                >
+                  <Ionicons name="camera" size={18} color="#FFF" />
+                  <Text style={styles.cameraBtnPrimaryText}>Tirar Foto</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.cameraBtnSecondary}
+                  disabled={processandoFoto || enviandoFoto}
+                  onPress={() => capturarOuEscolherFoto(false)}
+                >
+                  <Ionicons name="images-outline" size={18} color={CORES.navy} />
+                  <Text style={styles.cameraBtnSecondaryText}>Galeria</Text>
+                </TouchableOpacity>
+              </View>
+
+              {processandoFoto ? (
+                <View style={styles.fotoLoadingBox}>
+                  <ActivityIndicator color={CORES.coral} />
+                  <Text style={styles.fotoLoadingText}>Aplicando carimbo do galo + hashtag + link...</Text>
+                </View>
+              ) : fotoPreviewUrl ? (
+                <View style={styles.fotoPreviewWrap}>
+                  <Image source={{ uri: fotoPreviewUrl }} style={styles.fotoPreviewImg} resizeMode="contain" />
+                  <TouchableOpacity style={styles.shareStampedBtn} onPress={compartilharFotoCarimbada}>
+                    <Ionicons name="share-social" size={16} color={CORES.navy} />
+                    <Text style={styles.shareStampedBtnText}>Compartilhar / Baixar foto pronta</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {fotoMsg ? (
+                <View style={styles.okBox}>
+                  <Text style={styles.okText}>{fotoMsg}</Text>
+                </View>
+              ) : null}
+              {fotoErro ? (
+                <View style={styles.errBox}>
+                  <Text style={styles.errText}>{fotoErro}</Text>
+                </View>
+              ) : null}
+
+              {/* Travas LGPD separadas */}
+              <View style={styles.lgpdBox}>
+                <Text style={styles.lgpdTitle}>PROTEÇÃO DE DADOS E IMAGEM (LGPD)</Text>
+
+                <TouchableOpacity
+                  style={styles.checkRow}
+                  onPress={() => setDeclarouMaioridade((v) => !v)}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons
+                    name={declarouMaioridade ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={declarouMaioridade ? CORES.coral : CORES.muted}
+                  />
+                  <Text style={styles.checkText}>
+                    <Text style={{ fontWeight: '800' }}>(Obrigatório)</Text> Declaro ser maior de 18 anos (ou enviar
+                    imagem apenas do prêmio, sem expor rosto de menores de idade ou terceiros sem autorização).
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.checkRow}
+                  onPress={() => setAutorizouRepost((v) => !v)}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons
+                    name={autorizouRepost ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={autorizouRepost ? CORES.blue : CORES.muted}
+                  />
+                  <Text style={styles.checkText}>
+                    <Text style={{ fontWeight: '800' }}>(Opcional)</Text> Autorizo a KEN/Artdoor a repostar esta foto
+                    nos canais oficiais do Artdoor, sem ônus, podendo revogar a qualquer momento. Se não marcar, a
+                    imagem é usada apenas para validar os pontos e descartada em até 30 dias.
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                disabled={enviandoFoto || !fotoBlob || !declarouMaioridade}
+                style={[
+                  styles.submitFotoBtn,
+                  (enviandoFoto || !fotoBlob || !declarouMaioridade) && styles.resgatarBtnDisabled,
+                ]}
+                onPress={enviarFotoParaAprovacao}
+              >
+                {enviandoFoto ? (
+                  <ActivityIndicator color="#FFF" size="small" />
+                ) : (
+                  <Text style={styles.submitFotoBtnText}>
+                    Enviar p/ Aprovação (+{dados?.pontos_foto_premio ?? 30} pts)
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
 
       {/* Modal de confirmação imediata com o código do Voucher */}
       <Modal visible={Boolean(voucherModal)} transparent animationType="fade">
@@ -342,17 +655,141 @@ const styles = StyleSheet.create({
   modalBtn: { width: '100%', backgroundColor: CORES.navy, paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 16 },
   modalBtnText: { color: '#FFF', fontWeight: '800', fontSize: 14 },
 
-  voucherCard: {
+  voucherCardWrap: {
     backgroundColor: '#FFFBEB',
     borderWidth: 1.5,
     borderColor: '#FCD34D',
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
+    gap: 10,
+  },
+  voucherCardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
+  voucherPhotoRow: {
+    borderTopWidth: 1,
+    borderTopColor: '#FDE68A',
+    paddingTop: 10,
+    gap: 6,
+  },
+  fotoBtn: {
+    backgroundColor: CORES.navy,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  fotoBtnText: { color: '#FFF', fontSize: 12, fontWeight: '800' },
+  fotoStatusOk: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  fotoStatusOkText: { color: '#166534', fontSize: 11, fontWeight: '700', flex: 1 },
+  fotoStatusPend: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  fotoStatusPendText: { color: '#92400E', fontSize: 11, fontWeight: '700', flex: 1 },
+  fotoRecusaText: { color: CORES.coral, fontSize: 11, fontWeight: '700' },
+
+  fotoModalScroll: { flexGrow: 1, justifyContent: 'center', padding: 14, width: '100%' },
+  fotoModalBox: {
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+    backgroundColor: '#FFF',
+    borderRadius: 22,
+    padding: 18,
+    gap: 12,
+  },
+  fotoModalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  fotoModalTitle: { fontSize: 17, fontWeight: '900', color: CORES.navy },
+  fotoModalSub: { fontSize: 12, color: CORES.muted, marginTop: 2 },
+  fotoHelpText: { fontSize: 12, color: CORES.muted, lineHeight: 18 },
+  cameraActionsRow: { flexDirection: 'row', gap: 10 },
+  cameraBtnPrimary: {
+    flex: 1,
+    backgroundColor: CORES.coral,
+    paddingVertical: 11,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  cameraBtnPrimaryText: { color: '#FFF', fontWeight: '800', fontSize: 13 },
+  cameraBtnSecondary: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingVertical: 11,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  cameraBtnSecondaryText: { color: CORES.navy, fontWeight: '800', fontSize: 13 },
+  fotoLoadingBox: { alignItems: 'center', paddingVertical: 18, gap: 8 },
+  fotoLoadingText: { fontSize: 12, color: CORES.muted, fontWeight: '600' },
+  fotoPreviewWrap: { gap: 8, alignItems: 'center' },
+  fotoPreviewImg: {
+    width: '100%',
+    height: 260,
+    borderRadius: 14,
+    backgroundColor: '#0F172A',
+  },
+  shareStampedBtn: {
+    width: '100%',
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    paddingVertical: 10,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  shareStampedBtnText: { color: CORES.navy, fontSize: 12, fontWeight: '800' },
+  lgpdBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+  },
+  lgpdTitle: { fontSize: 10, fontWeight: '800', color: CORES.navy, letterSpacing: 0.7 },
+  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  checkText: { flex: 1, fontSize: 11, color: CORES.text, lineHeight: 16 },
+  submitFotoBtn: {
+    width: '100%',
+    backgroundColor: CORES.success,
+    paddingVertical: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  submitFotoBtnText: { color: '#FFF', fontWeight: '900', fontSize: 13 },
+
   voucherCode: { fontSize: 16, fontWeight: '900', color: CORES.navy, letterSpacing: 1 },
   voucherTitle: { fontSize: 13, fontWeight: '700', color: CORES.text, marginTop: 2 },
   voucherSub: { fontSize: 11, color: CORES.muted, marginTop: 2 },

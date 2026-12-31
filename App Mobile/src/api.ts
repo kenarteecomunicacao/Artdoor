@@ -31,8 +31,9 @@ export async function setToken(token: string | null): Promise<void> {
 
 export async function apiMobile<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getToken();
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> | undefined),
   };
   if (token) {

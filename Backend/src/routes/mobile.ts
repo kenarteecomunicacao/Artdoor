@@ -2,11 +2,35 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import multer from 'multer';
 import { database, isPostgres, withTransaction } from '../database.js';
 import { JWT_SECRET } from '../middleware/auth.js';
 import { obterOuPreencherBairroPonto } from '../utils/bairro.js';
+import { salvarMidiaPermanente } from '../utils/storage.js';
 
 export const mobileRouter = Router();
+
+const uploadFotoPremio = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ok = /^image\/(png|jpeg|jpg|webp)$/i.test(file.mimetype || '');
+    if (!ok) {
+      cb(new Error('Envie uma imagem válida (JPG, PNG ou WEBP).'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+function gerarHashtagCidade(cidadeNome: string): string {
+  const slug = String(cidadeNome || 'salvador')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '')
+    .toLowerCase();
+  return `#artdoor${slug || 'salvador'}`;
+}
 
 const boolVal = (v: unknown) => (isPostgres ? Boolean(v) : v ? 1 : 0);
 
@@ -872,19 +896,35 @@ mobileRouter.get(
       [mostra.id]
     );
 
+    const cidadeRowRk = await database.get('SELECT nome FROM cidades WHERE id = ?', [Number(jog?.cidade_id || 1)]);
+    const cidadeNomeRk = String(cidadeRowRk?.nome || 'Salvador').trim();
+    const hashtagCidade = gerarHashtagCidade(cidadeNomeRk);
+    const regraFoto = await database.get("SELECT pontos FROM regras_pontuacao WHERE codigo = 'FOTO_PREMIO_HASHTAG'");
+    const pontosFotoPremio = Number(regraFoto?.pontos ?? 30);
+
     const meusResgates = await database.all(
-      `SELECT rp.*, pr.nome AS premio_nome, pa.nome AS parceiro_nome
+      `SELECT rp.*, pr.nome AS premio_nome, pa.nome AS parceiro_nome,
+              fp.id AS foto_id, fp.status AS foto_status, fp.codigo_link AS foto_codigo_link,
+              fp.foto_url AS foto_url, fp.hashtag AS foto_hashtag, fp.autorizou_repost AS foto_autorizou_repost,
+              fp.pontos_creditados AS foto_pontos_creditados, fp.motivo_recusa AS foto_motivo_recusa
        FROM resgates_premios rp
        JOIN premios pr ON pr.id = rp.premio_id
        LEFT JOIN parceiros pa ON pa.id = pr.parceiro_id
+       LEFT JOIN fotos_premios fp ON fp.resgate_id = rp.id
        WHERE rp.jogador_id = ? AND rp.mostra_id = ?
        ORDER BY rp.id DESC`,
       [jog.id, mostra.id]
     );
 
+    const siteBase = (process.env.PUBLIC_SITE_URL || 'https://artdoor-site.onrender.com').replace(/\/+$/, '');
+
     res.json({
       mostra: { id: Number(mostra.id), codigo: mostra.codigo, titulo: mostra.titulo },
       rodada: rodada ? { id: Number(rodada.id), codigo: rodada.codigo } : null,
+      cidade_nome: cidadeNomeRk,
+      hashtag_cidade: hashtagCidade,
+      pontos_foto_premio: pontosFotoPremio,
+      site_base_url: siteBase,
       modelo_premiacao: 'clube_pontos_drop',
       drop_config: dropConfig,
       apenas_colecionador: Boolean(jog.apenas_colecionador),
@@ -907,10 +947,145 @@ mobileRouter.get(
           pode_resgatar: !jog.apenas_colecionador && (imediato || dropConfig.aberto_agora) && estDisp > 0 && minhaPontuacao >= custo,
         };
       }),
-      meus_resgates: meusResgates,
+      meus_resgates: meusResgates.map((r) => ({
+        ...r,
+        id: Number(r.id),
+        foto_premio: r.foto_id
+          ? {
+              id: Number(r.foto_id),
+              status: r.foto_status,
+              codigo_link: r.foto_codigo_link,
+              link_rastreavel: `${siteBase}/p/${r.foto_codigo_link}`,
+              foto_url: r.foto_url || '',
+              hashtag: r.foto_hashtag || hashtagCidade,
+              autorizou_repost: Boolean(r.foto_autorizou_repost),
+              pontos_creditados: Number(r.foto_pontos_creditados || 0),
+              motivo_recusa: r.foto_motivo_recusa || '',
+            }
+          : null,
+      })),
     });
   })
 );
+
+// Upload da foto com o prêmio carimbada (galo + #artdoor + link rastreável) com travas LGPD -> fila de aprovação da KEN (Opção A)
+mobileRouter.post('/premios/foto', exigirJogador, (req: any, res: any) => {
+  uploadFotoPremio.single('foto')(req, res, async (err: any) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(400).json({ erro: 'A foto excede o limite máximo de 8 MB.' });
+        return;
+      }
+      res.status(400).json({ erro: err.message || 'Falha ao processar a foto.' });
+      return;
+    }
+    try {
+      const resgateId = Number(req.body?.resgate_id || 0);
+      const declarouMaioridade = String(req.body?.declarou_maioridade || '').toLowerCase() === 'true';
+      const autorizouRepost = String(req.body?.autorizou_repost || '').toLowerCase() === 'true';
+      const codigoSugerido = String(req.body?.codigo_link || '')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 24);
+
+      if (!resgateId) {
+        res.status(400).json({ erro: 'Informe o prêmio resgatado.' });
+        return;
+      }
+      if (!declarouMaioridade) {
+        res.status(400).json({
+          erro: 'Para sua segurança (LGPD), confirme a declaração de maioridade / ausência de menores e terceiros sem autorização.',
+        });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ erro: 'Nenhuma foto enviada.' });
+        return;
+      }
+
+      const resgate = await database.get(
+        `SELECT rp.*, pr.nome AS premio_nome, j.cidade_id
+         FROM resgates_premios rp
+         JOIN premios pr ON pr.id = rp.premio_id
+         JOIN jogadores j ON j.id = rp.jogador_id
+         WHERE rp.id = ? AND rp.jogador_id = ?`,
+        [resgateId, req.jogador.id]
+      );
+      if (!resgate) {
+        res.status(404).json({ erro: 'Prêmio resgatado não encontrado para sua conta.' });
+        return;
+      }
+
+      const existente = await database.get('SELECT * FROM fotos_premios WHERE resgate_id = ?', [resgateId]);
+      if (existente && existente.status === 'aprovada') {
+        res.status(409).json({ erro: 'Você já recebeu os pontos pela foto deste prêmio (limite: 1× por prêmio).' });
+        return;
+      }
+      if (existente && existente.status === 'pendente') {
+        res.status(409).json({ erro: 'Já existe uma foto deste prêmio aguardando aprovação da KEN.' });
+        return;
+      }
+
+      const cidadeRow = await database.get('SELECT nome FROM cidades WHERE id = ?', [Number(resgate.cidade_id || 1)]);
+      const cidadeNome = String(cidadeRow?.nome || 'Salvador').trim();
+      const hashtag = gerarHashtagCidade(cidadeNome);
+      const codigoLink = codigoSugerido || `p${crypto.randomBytes(4).toString('hex')}`;
+
+      const salvo = await salvarMidiaPermanente({
+        buffer: req.file.buffer,
+        originalname: req.file.originalname || `premio_${resgateId}.jpg`,
+        mimetype: req.file.mimetype || 'image/jpeg',
+        pasta: 'geral',
+        req,
+      });
+
+      if (existente && existente.status === 'recusada') {
+        await database.run(
+          `UPDATE fotos_premios
+           SET foto_url = ?, codigo_link = ?, hashtag = ?, declarou_maioridade_terceiros = ?,
+               autorizou_repost = ?, status = 'pendente', motivo_recusa = '', avaliado_em = NULL
+           WHERE id = ?`,
+          [salvo.url, codigoLink, hashtag, boolVal(true), boolVal(autorizouRepost), Number(existente.id)]
+        );
+      } else {
+        await database.run(
+          `INSERT INTO fotos_premios
+            (resgate_id, jogador_id, mostra_id, cidade_nome, premio_nome, codigo_link, foto_url, hashtag,
+             declarou_maioridade_terceiros, autorizou_repost, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente')`,
+          [
+            resgateId,
+            req.jogador.id,
+            Number(resgate.mostra_id),
+            cidadeNome,
+            String(resgate.premio_nome || 'Prêmio Cultural'),
+            codigoLink,
+            salvo.url,
+            hashtag,
+            boolVal(true),
+            boolVal(autorizouRepost),
+          ]
+        );
+      }
+
+      const registro = await database.get('SELECT * FROM fotos_premios WHERE resgate_id = ?', [resgateId]);
+      const siteBase = (process.env.PUBLIC_SITE_URL || 'https://artdoor-site.onrender.com').replace(/\/+$/, '');
+      res.status(201).json({
+        ok: true,
+        mensagem: 'Foto enviada para aprovação da KEN! Assim que validada, os pontos entram no seu Extrato.',
+        link_rastreavel: `${siteBase}/p/${registro.codigo_link}`,
+        foto_premio: {
+          ...registro,
+          id: Number(registro.id),
+          autorizou_repost: Boolean(registro.autorizou_repost),
+        },
+      });
+    } catch (e: any) {
+      console.error('Erro ao salvar foto do prêmio:', e);
+      res.status(500).json({ erro: e?.message || 'Erro ao enviar foto do prêmio.' });
+    }
+  });
+});
 
 // Caminho A — Clube de Pontos + Drop Cultural: debita preço fixo do prêmio com trava atômica de estoque
 mobileRouter.post(

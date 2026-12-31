@@ -16,7 +16,9 @@
       "bundleIdentifier": "br.com.ken.artdoor",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "O Artdoor usa sua localização para encontrar obras de arte geolocalizadas perto de você.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Permita localização em segundo plano para receber notificações quando passar por um Ponto de Arte na cidade."
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Permita localização em segundo plano para receber notificações quando passar por um Ponto de Arte na cidade.",
+        "NSCameraUsageDescription": "O Artdoor usa sua câmera para fotografar prêmios culturais resgatados e aplicar o carimbo oficial #artdoor.",
+        "NSPhotoLibraryUsageDescription": "O Artdoor acessa sua galeria para selecionar ou salvar fotos de prêmios culturais com o carimbo oficial."
       }
     },
     "android": {
@@ -28,7 +30,9 @@
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION"
+        "ACCESS_BACKGROUND_LOCATION",
+        "CAMERA",
+        "READ_MEDIA_IMAGES"
       ]
     },
     "web": {

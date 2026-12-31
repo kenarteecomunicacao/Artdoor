@@ -450,3 +450,38 @@ publicoRouter.get(
     });
   })
 );
+
+// 7. Página pública do link rastreável da foto com o prêmio (/p/:codigo)
+publicoRouter.get(
+  '/p/:codigo',
+  wrap(async (req, res) => {
+    const codigo = String(req.params.codigo || '').trim();
+    const foto = await database.get(
+      `SELECT fp.*, j.nome AS jogador_nome
+       FROM fotos_premios fp
+       JOIN jogadores j ON j.id = fp.jogador_id
+       WHERE fp.codigo_link = ?`,
+      [codigo]
+    );
+    if (!foto) {
+      res.status(404).json({ erro: 'Conquista não encontrada ou link inválido.' });
+      return;
+    }
+
+    await database.run('UPDATE fotos_premios SET visualizacoes = visualizacoes + 1 WHERE id = ?', [Number(foto.id)]).catch(() => {});
+
+    // LGPD: só exibe a foto publicamente se o jogador autorizou exibição/repost e não foi recusada
+    const podeExibirFoto = Boolean(foto.foto_url) && foto.status !== 'recusada';
+
+    res.json({
+      codigo: foto.codigo_link,
+      ganhador: mascararNome(foto.jogador_nome),
+      premio_nome: foto.premio_nome,
+      cidade_nome: foto.cidade_nome || 'Salvador',
+      hashtag: foto.hashtag || '#artdoorsalvador',
+      status: foto.status,
+      foto_url: podeExibirFoto ? foto.foto_url : '',
+      visualizacoes: Number(foto.visualizacoes || 0) + 1,
+    });
+  })
+);

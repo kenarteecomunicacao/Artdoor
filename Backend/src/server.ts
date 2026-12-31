@@ -1696,6 +1696,136 @@ app.put(
   })
 );
 
+// ======================== MODERAÇÃO DE FOTOS COM PRÊMIOS (OPÇÃO A + LGPD) ========================
+
+app.get(
+  '/api/fotos-premios',
+  exigirAuth,
+  asyncHandler(async (_req, res) => {
+    const rows = await database.all(
+      `SELECT fp.*, j.nome AS jogador_nome, j.email AS jogador_email, rp.codigo_voucher
+       FROM fotos_premios fp
+       JOIN jogadores j ON j.id = fp.jogador_id
+       LEFT JOIN resgates_premios rp ON rp.id = fp.resgate_id
+       ORDER BY CASE WHEN fp.status = 'pendente' THEN 0 ELSE 1 END ASC, fp.id DESC`
+    );
+    res.json(
+      rows.map((r) => ({
+        ...r,
+        id: Number(r.id),
+        resgate_id: Number(r.resgate_id),
+        declarou_maioridade_terceiros: Boolean(r.declarou_maioridade_terceiros),
+        autorizou_repost: Boolean(r.autorizou_repost),
+        pontos_creditados: Number(r.pontos_creditados || 0),
+        visualizacoes: Number(r.visualizacoes || 0),
+      }))
+    );
+  })
+);
+
+app.post(
+  '/api/fotos-premios/:id/avaliar',
+  exigirAuth,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { acao, motivo_recusa = '' } = req.body ?? {};
+    if (acao !== 'aprovar' && acao !== 'recusar') {
+      res.status(400).json({ erro: 'Informe acao: "aprovar" ou "recusar".' });
+      return;
+    }
+
+    const foto = await database.get(
+      `SELECT fp.*, j.nome AS jogador_nome, j.email AS jogador_email, j.apenas_colecionador
+       FROM fotos_premios fp
+       JOIN jogadores j ON j.id = fp.jogador_id
+       WHERE fp.id = ?`,
+      [id]
+    );
+    if (!foto) {
+      res.status(404).json({ erro: 'Envio de foto não encontrado.' });
+      return;
+    }
+    if (foto.status === 'aprovada') {
+      res.status(409).json({ erro: 'Esta foto já foi aprovada e pontuada.' });
+      return;
+    }
+
+    const agoraIso = new Date().toISOString();
+
+    if (acao === 'recusar') {
+      await database.run(
+        `UPDATE fotos_premios SET status = 'recusada', motivo_recusa = ?, avaliado_em = ? WHERE id = ?`,
+        [String(motivo_recusa || 'Foto não atende às diretrizes da campanha ou LGPD.').trim(), agoraIso, id]
+      );
+      res.json({ ok: true, status: 'recusada' });
+      return;
+    }
+
+    const regra = await database.get("SELECT pontos FROM regras_pontuacao WHERE codigo = 'FOTO_PREMIO_HASHTAG'");
+    const pts = foto.apenas_colecionador ? 0 : Number(regra?.pontos ?? 30);
+    // LGPD: se o jogador NÃO autorizou repost, define descarte automático da imagem em 30 dias após a aprovação
+    const descarteEm = foto.autorizou_repost
+      ? null
+      : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+
+    await withTransaction(async (tx) => {
+      await tx.run(
+        `UPDATE fotos_premios
+         SET status = 'aprovada', pontos_creditados = ?, motivo_recusa = '', avaliado_em = ?, descarte_previsto_em = ?
+         WHERE id = ?`,
+        [pts, agoraIso, descarteEm, id]
+      );
+
+      if (pts > 0) {
+        await tx.run(
+          `INSERT INTO extrato_pontuacao (mostra_id, usuario_nome, usuario_email, tipo_evento, referencia, pontos_delta, status, motivo)
+           VALUES (?, ?, ?, 'FOTO_PREMIO_HASHTAG', ?, ?, 'VALIDO', ?)`,
+          [
+            Number(foto.mostra_id),
+            foto.jogador_nome,
+            foto.jogador_email,
+            `Foto com prêmio (${foto.premio_nome}) • ${foto.hashtag}`,
+            pts,
+            'Foto com o prêmio validada pela KEN (1× por prêmio)',
+          ]
+        );
+        await tx.run(
+          `INSERT INTO logs_sistema (canal, titulo, destinatario, mensagem, status)
+           VALUES ('PUSH', ?, ?, ?, 'Enfileirado (app/web)')`,
+          [
+            `+${pts} pts no Artdoor!`,
+            foto.jogador_email,
+            `Sua foto com o prêmio "${foto.premio_nome}" (${foto.hashtag}) foi aprovada e você ganhou +${pts} pts!`,
+          ]
+        );
+      }
+    });
+
+    res.json({ ok: true, status: 'aprovada', pontos_creditados: pts, descarte_previsto_em: descarteEm });
+  })
+);
+
+// LGPD: exclusão definitiva do arquivo de imagem preservando apenas o extrato textual da pontuação
+app.delete(
+  '/api/fotos-premios/:id/descartar-imagem',
+  exigirAuth,
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const foto = await database.get('SELECT * FROM fotos_premios WHERE id = ?', [id]);
+    if (!foto) {
+      res.status(404).json({ erro: 'Registro não encontrado.' });
+      return;
+    }
+    const url = String(foto.foto_url || '');
+    const chave = url.includes('/api/midia/') ? decodeURIComponent(url.split('/api/midia/')[1] || '') : '';
+    if (chave) {
+      await database.run('DELETE FROM arquivos_midia WHERE chave = ?', [chave]).catch(() => {});
+    }
+    await database.run("UPDATE fotos_premios SET foto_url = '' WHERE id = ?", [id]);
+    res.json({ ok: true, mensagem: 'Imagem descartada definitivamente do armazenamento (LGPD).' });
+  })
+);
+
 app.get(
   '/api/auditoria/extrato',
   exigirAuth,

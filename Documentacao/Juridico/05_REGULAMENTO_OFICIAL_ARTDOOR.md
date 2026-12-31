@@ -59,7 +59,12 @@ Para os efeitos deste Regulamento, entende-se por:
   - **Proteção Antifraude de 1 Clique por Dispositivo:** cada dispositivo visitante (identificado por hash criptográfico irreversível de ID local + IP/navegador, em conformidade com a LGPD) **pontua no máximo 1 (uma) única vez por obra para o mesmo jogador**. Cliques repetidos do mesmo aparelho abrem a carta normalmente, mas são bloqueados para fins de pontuação (0 pts).
 - **e) Download e cadastro de novo jogador via Link Rastreável:** 40 pontos;
 - **f) Participação em Quiz eventual sobre artes:** 20 pontos *(pontua pela participação, independentemente dos acertos)*;
-- **g) Resposta voluntária a Pesquisa não-identificável de perfil de ponto:** 120 pontos.
+- **g) Resposta voluntária a Pesquisa não-identificável de perfil de ponto:** 120 pontos;
+- **h) Compartilhamento de foto com o prêmio resgatado (`#artdoor<cidade>`):** 30 pontos *(limitado a 1× por prêmio resgatado, mediante captura/envio voluntário no aplicativo com carimbo automático da marca ARTDOOR, hashtag da cidade e link rastreável, sujeito à aprovação prévia pela KEN e às salvaguardas da LGPD)*:
+  - **I — Participação voluntária sem obrigatoriedade de rosto:** o envio da foto é facultativo e não condiciona a retirada do prêmio; o usuário pode fotografar apenas o produto cultural (ingresso, livro ou voucher), sem exibir o próprio rosto;
+  - **II — Consentimentos separados (LGPD Art. 8º, §4º):** o envio para validação dos +30 pontos é independente da autorização opcional (desmarcada por padrão) para repost da imagem nos canais oficiais da KEN/ARTDOOR;
+  - **III — Proteção de menores de 18 anos e terceiros (LGPD Art. 14 e ECA):** o usuário declara no ato do envio ser maior de 18 anos (ou enviar imagem apenas do prêmio) e não expor menores de idade ou terceiros sem autorização; a KEN recusará qualquer imagem que viole esta proteção;
+  - **IV — Descarte programado e revogação:** imagens enviadas sem autorização de repost são utilizadas exclusivamente para conferência da pontuação e excluídas definitivamente em até **30 (trinta) dias** após a validação, preservando-se apenas o registro textual no Extrato; autorizações opcionais de repost podem ser revogadas a qualquer momento pelo canal `privacidade@artdoor.com.br`.
 
 **Parágrafo Primeiro (Vigência Futura):** A KEN poderá ajustar os valores ou limites da tabela de pontuação para equilíbrio do jogo; porém, **toda alteração entrará em vigor exclusivamente a partir da rodada ou Mostra seguinte, nunca retroativamente**.
 

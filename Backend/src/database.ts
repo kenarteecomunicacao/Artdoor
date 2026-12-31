@@ -85,6 +85,41 @@ export async function initAppDatabase(): Promise<void> {
       )
     `);
     await pool.query(`ALTER TABLE arquivos_midia ENABLE ROW LEVEL SECURITY`);
+    // Tabela de moderação de fotos com o prêmio (+30 pts, Opção A com travas LGPD)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS fotos_premios (
+        id BIGSERIAL PRIMARY KEY,
+        resgate_id BIGINT NOT NULL UNIQUE REFERENCES resgates_premios(id) ON DELETE CASCADE,
+        jogador_id BIGINT NOT NULL REFERENCES jogadores(id) ON DELETE CASCADE,
+        mostra_id BIGINT NOT NULL REFERENCES mostras(id) ON DELETE CASCADE,
+        cidade_nome TEXT NOT NULL DEFAULT 'Salvador',
+        premio_nome TEXT NOT NULL DEFAULT '',
+        codigo_link TEXT NOT NULL UNIQUE,
+        foto_url TEXT NOT NULL DEFAULT '',
+        hashtag TEXT NOT NULL DEFAULT '#artdoorsalvador',
+        declarou_maioridade_terceiros BOOLEAN NOT NULL DEFAULT FALSE,
+        autorizou_repost BOOLEAN NOT NULL DEFAULT FALSE,
+        status TEXT NOT NULL DEFAULT 'pendente',
+        pontos_creditados INTEGER NOT NULL DEFAULT 0,
+        motivo_recusa TEXT DEFAULT '',
+        visualizacoes INTEGER NOT NULL DEFAULT 0,
+        descarte_previsto_em TIMESTAMPTZ,
+        criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        avaliado_em TIMESTAMPTZ
+      )
+    `);
+    await pool.query(`ALTER TABLE fotos_premios ENABLE ROW LEVEL SECURITY`);
+    // Garante regra pontuável FOTO_PREMIO_HASHTAG (30 pts, 1x por prêmio)
+    await pool.query(
+      `INSERT INTO regras_pontuacao (codigo, nome, descricao, pontos, multiplicador_primeiro_clique, limite_por_obra, tipo, ativo, vigencia_futura)
+       VALUES (
+         'FOTO_PREMIO_HASHTAG',
+         'Compartilhar foto com o prêmio (#artdoor)',
+         'Foto com o prêmio carimbada automaticamente com o galo, link rastreável e #artdoor da cidade (1× por prêmio, sujeita à aprovação da KEN e travas LGPD)',
+         30, 1, 1, 'missao', true, 'Imediata'
+       )
+       ON CONFLICT (codigo) DO NOTHING`
+    );
     // Colunas Caminho A (Clube de Pontos + Drop Cultural + Estoque) em premios
     await pool.query(`ALTER TABLE premios ADD COLUMN IF NOT EXISTS custo_pontos INTEGER NOT NULL DEFAULT 300`);
     await pool.query(`ALTER TABLE premios ADD COLUMN IF NOT EXISTS estoque_total INTEGER NOT NULL DEFAULT 5`);
