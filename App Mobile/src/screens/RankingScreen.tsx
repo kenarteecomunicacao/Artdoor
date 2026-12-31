@@ -42,6 +42,7 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
   const [fotoBlob, setFotoBlob] = useState<Blob | null>(null);
   const [processandoFoto, setProcessandoFoto] = useState(false);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [fotoEnviadaOk, setFotoEnviadaOk] = useState(false);
   const [fotoErro, setFotoErro] = useState('');
   const [fotoMsg, setFotoMsg] = useState('');
   const [declarouMaioridade, setDeclarouMaioridade] = useState(false);
@@ -52,6 +53,7 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
     setFotoCodigoLink(resgate?.foto_premio?.codigo_link || gerarCodigoFotoPremio());
     setFotoPreviewUrl(resgate?.foto_premio?.foto_url || '');
     setFotoBlob(null);
+    setFotoEnviadaOk(false);
     setFotoErro('');
     setFotoMsg('');
     setDeclarouMaioridade(false);
@@ -229,8 +231,12 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
         method: 'POST',
         body: form,
       });
+      setFotoEnviadaOk(true);
+      setFotoMsg(
+        res.mensagem ||
+          'Foto enviada para aprovação da KEN! Agora toque em "Compartilhar / Salvar na Galeria" abaixo para postar nas suas redes.'
+      );
       setMsg(res.mensagem || 'Foto enviada para aprovação da KEN!');
-      setFotoModalResgate(null);
       await carregar();
     } catch (e: any) {
       setFotoErro(e?.message || 'Erro ao enviar foto para aprovação.');
@@ -662,22 +668,31 @@ export const RankingScreen: React.FC<RankingScreenProps> = ({ refreshKey, onPont
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity
-                disabled={enviandoFoto || !fotoBlob || !declarouMaioridade}
-                style={[
-                  styles.submitFotoBtn,
-                  (enviandoFoto || !fotoBlob || !declarouMaioridade) && styles.resgatarBtnDisabled,
-                ]}
-                onPress={enviarFotoParaAprovacao}
-              >
-                {enviandoFoto ? (
-                  <ActivityIndicator color="#FFF" size="small" />
-                ) : (
-                  <Text style={styles.submitFotoBtnText}>
-                    Enviar p/ Aprovação (+{dados?.pontos_foto_premio ?? 30} pts)
-                  </Text>
-                )}
-              </TouchableOpacity>
+              {fotoEnviadaOk ? (
+                <TouchableOpacity
+                  style={styles.modalBtn}
+                  onPress={() => setFotoModalResgate(null)}
+                >
+                  <Text style={styles.modalBtnText}>Concluir e fechar</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  disabled={enviandoFoto || !fotoBlob || !declarouMaioridade}
+                  style={[
+                    styles.submitFotoBtn,
+                    (enviandoFoto || !fotoBlob || !declarouMaioridade) && styles.resgatarBtnDisabled,
+                  ]}
+                  onPress={enviarFotoParaAprovacao}
+                >
+                  {enviandoFoto ? (
+                    <ActivityIndicator color="#FFF" size="small" />
+                  ) : (
+                    <Text style={styles.submitFotoBtnText}>
+                      Enviar p/ Aprovação (+{dados?.pontos_foto_premio ?? 30} pts)
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
           </ScrollView>
         </View>
