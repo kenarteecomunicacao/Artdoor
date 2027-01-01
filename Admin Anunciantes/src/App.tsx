@@ -445,7 +445,7 @@ export const App: React.FC = () => {
   }
 
   const regras = mapaDados?.regras_comerciais || {
-    valor_padrao_ponto: 50,
+    valor_padrao_ponto: 10,
     min_pontos_contratacao: 10,
     min_rodadas_contratacao: 1,
     desconto_mostra_completa: 20,

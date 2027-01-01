@@ -46,7 +46,7 @@ if (pontosExistentes === 0 && fs.existsSync(kmlPath)) {
 
   const insPonto = db.prepare(
     `INSERT INTO pontos (cidade_id, importacao_id, descricao, categoria, bairro, latitude, longitude, raio_metros, valor_reais)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 50, 50)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, 50, 10)`
   );
 
   db.exec('BEGIN');

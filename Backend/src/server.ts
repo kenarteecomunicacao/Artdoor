@@ -184,6 +184,12 @@ app.put(
       res.status(400).json({ erro: 'Payload inválido.' });
       return;
     }
+    const valorAnteriorRow =
+      updates.valor_padrao_ponto !== undefined
+        ? await database.get("SELECT valor FROM configuracoes_sistema WHERE chave = 'valor_padrao_ponto'")
+        : null;
+    const valorAnteriorPonto = valorAnteriorRow ? Number(valorAnteriorRow.valor) : null;
+
     for (const [chave, valor] of Object.entries(updates)) {
       await database.run(
         "UPDATE configuracoes_sistema SET valor = ?, atualizado_em = datetime('now') WHERE chave = ?",
@@ -194,6 +200,16 @@ app.put(
       const raio = Number(updates.raio_padrao_metros);
       if (Number.isFinite(raio) && raio > 0) {
         await database.run('UPDATE pontos SET raio_metros = ?', [raio]);
+      }
+    }
+    if (updates.valor_padrao_ponto !== undefined) {
+      const novoValor = Number(updates.valor_padrao_ponto);
+      if (Number.isFinite(novoValor) && novoValor > 0) {
+        if (req.query.aplicarTodos === 'true' || !valorAnteriorPonto) {
+          await database.run('UPDATE pontos SET valor_reais = ?', [novoValor]);
+        } else if (novoValor !== valorAnteriorPonto) {
+          await database.run('UPDATE pontos SET valor_reais = ? WHERE valor_reais = ?', [novoValor, valorAnteriorPonto]);
+        }
       }
     }
     const rows = await database.all('SELECT chave, valor, descricao, atualizado_em FROM configuracoes_sistema ORDER BY chave');
@@ -414,7 +430,7 @@ app.post(
       (await database.get("SELECT valor FROM configuracoes_sistema WHERE chave = 'raio_padrao_metros'"))?.valor || 50
     );
     const valorPadrao = Number(
-      (await database.get("SELECT valor FROM configuracoes_sistema WHERE chave = 'valor_padrao_ponto'"))?.valor || 50
+      (await database.get("SELECT valor FROM configuracoes_sistema WHERE chave = 'valor_padrao_ponto'"))?.valor || 10
     );
 
     const importacaoId = await withTransaction(async (tx) => {

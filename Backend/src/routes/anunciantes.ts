@@ -549,7 +549,7 @@ anunciantesRouter.get(
     );
 
     const [valorPadrao, minPontos, minRodadas, descontoMostra, percentualCultural] = await Promise.all([
-      getCfgNum('valor_padrao_ponto', 50),
+      getCfgNum('valor_padrao_ponto', 10),
       getCfgNum('min_pontos_contratacao', 10),
       getCfgNum('min_rodadas_contratacao', 1),
       getCfgNum('desconto_mostra_completa', 20),
@@ -681,7 +681,7 @@ anunciantesRouter.post(
 
     const minPontos = await getCfgNum('min_pontos_contratacao', 10);
     const minRodadas = await getCfgNum('min_rodadas_contratacao', 1);
-    const valorUnitario = await getCfgNum('valor_padrao_ponto', 50);
+    const valorUnitario = await getCfgNum('valor_padrao_ponto', 10);
     const descontoMostra = await getCfgNum('desconto_mostra_completa', 20);
 
     const pts = Array.from(new Set((Array.isArray(pontos_ids) ? pontos_ids : []).map(Number).filter((n) => n > 0)));
